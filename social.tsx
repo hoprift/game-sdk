@@ -85,7 +85,7 @@ function GameStats({game,api,open}:{game:GameId;api:Api;open:boolean}) {
         </>}
     </details>
 }
-export function Social({api, code, origins, embedded}: {api: Api; code: string; origins: Record<GameId,string>; embedded?:Embed}) {
+export function Social({api, code, origins, embedded, onLaunch}: {onLaunch?:(game:GameId)=>void; api: Api; code: string; origins: Record<GameId,string>; embedded?:Embed}) {
     const dialog = useRef<HTMLDialogElement>(null)
     const log = useRef<HTMLDivElement>(null)
     const [link, setLink] = useState(group)
@@ -139,6 +139,7 @@ export function Social({api, code, origins, embedded}: {api: Api; code: string; 
         if (!embedded) return
         const receive = async (e:MessageEvent) => {
             if (e.source !== parent || e.origin !== embedded.origin || e.data?.channel !== 'hoprift') return
+            if (e.data.type === 'close') { dialog.current?.close(); setOpen(false) }
             if (e.data.type === 'open') setOpen(true)
             if (e.data.type === 'toggle') {
                 if (open) dialog.current?.close()
@@ -183,6 +184,7 @@ export function Social({api, code, origins, embedded}: {api: Api; code: string; 
             navigation.current = party.launch
             localStorage.setItem(key,party.launch)
             if (embedded) post({type:'switch',game})
+            else if (onLaunch) onLaunch(game)
             else location.assign('/?play=' + game)
         }
     },[data,ended])
@@ -320,7 +322,7 @@ export function Social({api, code, origins, embedded}: {api: Api; code: string; 
                                 <a href={'/?play=' + game} target={embedded ? '_top' : '_self'}>Launch {titles[game]} ↗</a>}
                             {game === 'riptide' && party.members.length > 2 && <p>Duels take two players. Team and free-for-all rooms take up to four.</p>}
                             {!leader && !party.launch && !room && <p>Your game opens automatically when the leader starts.</p>}
-                            {!party.launch && room && <a href={origin + '/?party=' + room + (secret ? '#invite=' + secret : '')} target="_blank" rel="noreferrer">Open room {room} after launch ↗</a>}
+                            {!party.launch && room && <a href={origin + '/?party=' + room + (secret ? '#invite=' + secret : '')} target={embedded ? '_top' : '_self'} rel="noreferrer">Open room {room} after launch ↗</a>}
                             {leader && !party.launch && <form key={game} onSubmit={e => {
                                 e.preventDefault()
                                 const form = e.currentTarget

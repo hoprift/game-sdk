@@ -21,8 +21,20 @@
         }
         size(false)
         // A modal game lobby makes its siblings inert. Keep the live iframe inside it.
+        let playing = false
         function dock() {
             const parent = [...document.querySelectorAll('dialog:modal')].at(-1) || document.body
+            // Online matches keep running behind the local pause dialog.
+            const hide = document.body.dataset.gameState === 'playing' && parent === document.body
+            if (hide !== playing) {
+                playing = hide
+                frame.style.visibility = playing ? 'hidden' : 'visible'
+                frame.inert = playing
+                if (playing) {
+                    size(false)
+                    if (frame.isConnected) post({type:'close'})
+                }
+            }
             if (frame.parentNode !== parent) {
                 if (frame.hidePopover && frame.matches(':popover-open')) frame.hidePopover()
                 if (frame.isConnected && parent.moveBefore) parent.moveBefore(frame, null)
@@ -44,10 +56,11 @@
             if (e.source !== frame.contentWindow || e.origin !== origin || e.data?.channel !== 'hoprift') return
             const m = e.data
             if (m.type === 'panel') {
-                size(m.open)
+                if (playing && m.open) post({type:'close'})
+                size(!playing && m.open)
                 if (!ready) {
                     ready = true
-                    adapter.socialReady?.(() => post({type:'open'}))
+                    adapter.socialReady?.(() => { if (!playing) post({type:'open'}) })
                 }
             }
             if (m.type === 'lobby') void navigate(origin+'/#games')
@@ -90,10 +103,11 @@
             adapter.enter(match)
         })
         window.addEventListener('keydown', e => {
-            if (e.code !== 'F4' || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+            if (playing || e.code !== 'F4' || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
             e.preventDefault()
             post({type:'toggle'})
         },true)
+        new MutationObserver(dock).observe(document.body,{attributes:true,attributeFilter:['data-game-state']})
         dock()
         new MutationObserver(dock).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
     }

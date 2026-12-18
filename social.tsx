@@ -139,6 +139,7 @@ export function Social({api, code, origins, embedded}: {api: Api; code: string; 
         if (!embedded) return
         const receive = async (e:MessageEvent) => {
             if (e.source !== parent || e.origin !== embedded.origin || e.data?.channel !== 'hoprift') return
+            if (e.data.type === 'open') setOpen(true)
             if (e.data.type === 'toggle') {
                 if (open) dialog.current?.close()
                 else setOpen(true)

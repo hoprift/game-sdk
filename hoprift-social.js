@@ -31,7 +31,7 @@
             if (frame.showPopover && !frame.matches(':popover-open')) frame.showPopover()
         }
         const post = data => frame.contentWindow.postMessage({channel:'hoprift', ...data}, origin)
-        let active, last, published, navigating=false
+        let active, last, published, navigating=false, ready=false
         async function navigate(url) {
             if(navigating)return
             navigating=true
@@ -43,7 +43,13 @@
         window.addEventListener('message', e => {
             if (e.source !== frame.contentWindow || e.origin !== origin || e.data?.channel !== 'hoprift') return
             const m = e.data
-            if (m.type === 'panel') size(m.open)
+            if (m.type === 'panel') {
+                size(m.open)
+                if (!ready) {
+                    ready = true
+                    adapter.socialReady?.(() => post({type:'open'}))
+                }
+            }
             if (m.type === 'lobby') void navigate(origin+'/#games')
             if (m.type === 'switch' && ['apex','riptide'].includes(m.game))
                 void navigate(origin + '/?play=' + m.game)

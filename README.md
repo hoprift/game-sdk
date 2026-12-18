@@ -1,6 +1,6 @@
 # Hoprift Game SDK
 
-Das private SDK enthält die gemeinsame React-Oberfläche für Freunde und Party-Chat, die Browser-Anbindung der Spiele und den serverseitigen Proxy für Spielstände. Der SDK-Code liegt hier. Die drei Projekte bauen ihre versionierten Kopien ohne Zugang zum privaten Repository.
+Das private SDK enthält die gemeinsame React-Oberfläche für Freunde und Partys, die Browser-Anbindung der Spiele und den serverseitigen Proxy für Spielstände. Der SDK-Code liegt hier. Die drei Projekte bauen ihre versionierten Kopien ohne Zugang zum privaten Repository.
 
 Ein Push ins SDK aktualisiert die Website und Spiele nicht automatisch. Für Änderungen am Social-Menü genügt der Host-Export mit anschließendem Push auf `main` in `hoprift/platform`. Nach dem Deployment laden beide Spiele das Menü beim nächsten Seitenaufruf von der Plattform. Änderungen an `game.js`, `server.js` oder `storage.js` müssen separat in die betroffenen Spiele exportiert und dort veröffentlicht werden.
 
@@ -44,7 +44,7 @@ Die Funktionen im Adapter implementiert das Spiel. Der Host meldet den bestätig
 
 ## Daten und Berechtigungen
 
-- Das Menü läuft auf der Hoprift-Domain in social.html. embed.tsx prüft das Elternfenster und die Spielherkunft. Das Spiel erhält über sdk.player Anzeigename und Avatar nach dem Laden des Menüs. Zugangstoken und Chat bleiben bei Hoprift.
+- Das Menü läuft auf der Hoprift-Domain in social.html. embed.tsx prüft das Elternfenster und die Spielherkunft. Das Spiel erhält über sdk.player Anzeigename und Avatar nach dem Laden des Menüs. Zugangstoken bleiben bei Hoprift.
 - sdk.storage.getItem und setItem speichern Zeichenketten mit Spielpräfix. Für Apex gilt apex-, für Riptide riptide. mit Punkt. Bei Versionskonflikten werden ausstehende Änderungen auf die neueste Serverversion angewendet. sdk.progress() lädt Spielstand, Statistik, Inventar und Erfolge. sdk.returnToLobby() wartet auf ausstehende Speicherungen.
 - Die authentifizierte Middleware ruft progress aus server.js für /hoprift/progress auf. game.js nutzt in der lokalen Entwicklungsumgebung den vorhandenen Hoprift-Speicher. Bei nicht erreichbarem Cloud-Speicher zum Spielstart warnt die Oberfläche und verwendet lokale Einstellungen bis zum Neuladen.
 - Spielserver melden Ergebnisse und Erfolge direkt an die interne Hoprift-API. Das Browser-SDK hat keinen Schreibzugriff auf Ranglisten oder Siege.

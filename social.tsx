@@ -10,7 +10,6 @@ type Friend = Person & { accepted: boolean; incoming: boolean }
 type Party = {
     launch: string | null; recent: boolean; lobby: boolean
     id: string; leader: string; members: Person[]; game: GameId | null; room: string | null
-    messages: { id: number; code: string; name: string; body: string }[]
 }
 type Snapshot = { party: Party | null; invites: { id: string; name: string }[]; blocked?: Person[] }
 const titles = { apex: 'Apex Rush', riptide: 'Riptide' }
@@ -56,7 +55,8 @@ export function FriendSearch({api, friends, invite}: {
 type Embed = {game:GameId; origin:string}
 export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)=>void; api: Api; code: string; embedded?:Embed}) {
     const dialog = useRef<HTMLDialogElement>(null)
-    const log = useRef<HTMLDivElement>(null)
+    const content = useRef<HTMLDivElement>(null)
+    const [tab, setTab] = useState<'friends' | 'party'>('friends')
     const [link, setLink] = useState(group)
     const [open, setOpen] = useState(!!group)
     const [data, setData] = useState<Snapshot>()
@@ -79,21 +79,16 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     }, [api, code, open, party, profile])
     const game = party?.game
     const leader = party?.leader === code
-    const latest = party?.messages.at(-1)?.id
-    const readKey = 'hoprift.read.' + code
-    const [read,setRead] = useState(() => Number(localStorage.getItem(readKey)) || 0)
-    const unread = party?.messages.filter(m => m.id > read && m.code !== code).length ?? 0
+    const selectedGame = embedded?.game ?? game
+    const partyOpen = !!party && tab === 'party'
     useEffect(() => {
-        if (open && latest && latest > read && !document.hidden) {
-            localStorage.setItem(readKey,String(latest))
-            setRead(latest)
-        }
-    },[open,latest,read,party])
+        setTab(party?.id ? 'party' : 'friends')
+        setControl(undefined)
+    }, [party?.id])
     useEffect(() => {
-        const sync = (e:StorageEvent) => {if(e.key===readKey)setRead(Number(e.newValue)||0)}
-        window.addEventListener('storage',sync)
-        return () => window.removeEventListener('storage',sync)
-    },[readKey])
+        content.current?.scrollTo(0, 0)
+        setNotice('')
+    }, [partyOpen])
     const [ended,setEnded] = useState('')
     const posting = useRef(false)
     const navigation = useRef('')
@@ -168,8 +163,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     },[data,ended])
     useEffect(() => {
         if (open && !dialog.current?.open) dialog.current?.showModal()
-        if (open && log.current) log.current.scrollTop = log.current.scrollHeight
-    }, [open, latest])
+    }, [open])
     async function refresh(withFriends: boolean) {
         const request = ++version.current
         try {
@@ -226,7 +220,6 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     const invites = [...(data?.invites ?? [])]
     if (link && link !== party?.id && !invites.some(i => i.id === link))
         invites.push({id: link, name: 'Shared link'})
-    const alerts = invites.length + (open ? 0 : unread)
     const friendAction = (action: string, other: string) => async () => {
         await api('/api/friends','POST',{action, code:other})
         window.dispatchEvent(new Event('friends-changed'))
@@ -239,31 +232,60 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             </span> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/>
             </svg>}<span className="social-label">Social</span>
-            {!!alerts && <b role="status" title={invites.length+' invitations, '+unread+' unread messages'}>{alerts}</b>}
+            {!!invites.length && <b role="status" title="Party invitations">{invites.length}</b>}
         </button>,embedded ? document.getElementById('account')! : document.body)}
         {createPortal(<dialog className="social-panel" aria-label="Social" ref={dialog} onClose={() => setOpen(false)}>
             <div className="social-row"><h2>Social</h2><button aria-label="Close social" onClick={() => dialog.current?.close()}>×</button></div>
-            <div className="social-content">
+            <div className="social-tabs" role="tablist" aria-label="Social" onKeyDown={e => {
+                if (!party || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return
+                e.preventDefault()
+                const next = e.key === 'Home' ? 'friends' : e.key === 'End' || !partyOpen ? 'party' : 'friends'
+                setTab(next)
+                document.getElementById('tab-' + next)?.focus()
+            }}>
+                <button role="tab" id="tab-friends" aria-selected={!partyOpen} tabIndex={partyOpen ? -1 : 0}
+                    aria-controls="panel-friends" onClick={() => setTab('friends')}>Friends</button>
+                {party && <button role="tab" id="tab-party" aria-selected={partyOpen} tabIndex={partyOpen ? 0 : -1}
+                    aria-controls="panel-party" onClick={() => setTab('party')}>Party</button>}
+            </div>
+            <div className="social-content" ref={content}>
                 {offline && <p role="alert">Connection lost. Retrying…</p>}
                 {error && <p role="alert">{error}</p>}
                 {notice && <p role="status">{notice}</p>}
                 <fieldset disabled={busy}>
-                    {!party && <div className="social-row social-self">
-                        <PlayerAvatar code={code}/><span>{profile?.name ?? 'You'}</span>
-                        <button disabled={!data} onClick={() => run(() => command('create'))}>Create party</button>
-                    </div>}
-                    {invites.map(i => <div className="social-row" key={i.id}>
-                        <span>{i.name}<small>{party ? 'Leave your party to join' : 'Party invitation'}</small></span>
-                        <button disabled={!!party} onClick={() => run(async () => {
-                            await command('join', undefined, i.id)
-                            if (link === i.id) dismissLink()
-                        })}>Join</button>
-                        <button onClick={() => run(async () => {
-                            if (data?.invites.some(item => item.id === i.id)) await command('decline', undefined, i.id)
-                            if (link === i.id) dismissLink()
-                        })}>Dismiss</button>
-                    </div>)}
-                    {party && <section className="group-card">
+                    <section role="tabpanel" id="panel-friends" aria-labelledby="tab-friends" hidden={partyOpen}>
+                        <div className="social-row social-self">
+                            <PlayerAvatar code={code}/><span>{party?.members.find(m => m.code === code)?.name ?? profile?.name ?? 'You'}</span>
+                            {!party && <button disabled={!data} onClick={() => run(() => command('create'))}>Create party</button>}
+                        </div>
+                        {invites.map(i => <div className="social-row" key={i.id}>
+                            <span>{i.name}<small>{party ? 'Leave your party to join' : 'Party invitation'}</small></span>
+                            <button disabled={!!party} onClick={() => run(async () => {
+                                await command('join', undefined, i.id)
+                                if (link === i.id) dismissLink()
+                            })}>Join</button>
+                            <button onClick={() => run(async () => {
+                                if (data?.invites.some(item => item.id === i.id)) await command('decline', undefined, i.id)
+                                if (link === i.id) dismissLink()
+                            })}>Dismiss</button>
+                        </div>)}
+                        <FriendSearch api={api} friends={friends} invite={other => run(friendAction('invite',other), 'Friend request sent.')}/>
+                        {friends.filter(f => !f.accepted || f.online).map(f =>
+                            <div className="social-row" key={f.code}>
+                                <PlayerAvatar code={f.code}/><span>{f.name}<small>{f.accepted ? 'Online' : f.incoming ? 'Friend request' : 'Request sent'}</small></span>
+                                {!f.accepted ? <>
+                                    {f.incoming && <button onClick={() => run(friendAction('accept',f.code))}>Accept</button>}
+                                    <button onClick={() => run(friendAction('remove',f.code))}>{f.incoming ? 'Decline' : 'Cancel'}</button>
+                                </> :
+                                    party && !party.members.some(m => m.code === f.code) && <button disabled={party.members.length >= 6} onClick={() => run(() => command('invite',f.code), 'Invitation sent.')}>Invite</button>}
+                            </div>)}
+                        {!friends.some(f => f.accepted && f.online) && <p>No friends online.</p>}
+                        {!!data?.blocked?.length && <h3>Blocked players</h3>}
+                        {data?.blocked?.map(p=><div key={p.code} className="social-row">
+                            <span>{p.name}</span><button onClick={()=>run(friendAction('unblock',p.code))}>Unblock</button>
+                        </div>)}
+                    </section>
+                    {party && <section className="group-card" role="tabpanel" id="panel-party" aria-labelledby="tab-party" hidden={!partyOpen}>
                         <div className="social-row"><h3>Your party {party.members.length}/6</h3>
                             <button onClick={() => run(() => command('leave'))}>Leave</button>
                         </div>
@@ -289,62 +311,31 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                             <button onClick={()=>setControl(undefined)}>Cancel</button>
                         </div>}
                         <button onClick={() => run(() => navigator.clipboard.writeText(location.origin + '/?group=' + party.id), 'Party link copied.')}>Copy party link</button>
-                        {leader && <details open={!embedded}>
-                            <summary>{embedded ? 'Change game' : 'Game'}</summary>
-                            <label><select aria-label="Game" value={game ?? ''} onChange={e => run(() => command('game', e.target.value))}>
-                                <option disabled value="">Choose a game</option>
-                                <option value="apex">Apex Rush · 6 players</option><option value="riptide">Riptide · 2–4 players</option>
-                            </select></label>
-                        </details>}
-                        {game && <>
-                            {leader && <button className="launch-party" disabled={game === 'riptide' && party.members.length > 4}
-                                onClick={() => run(() => command('start',game))}>
-                                {party.launch ? 'Start a new room' : 'Play together'}
+                        {leader && !embedded && <label>Game<select aria-label="Game" value={game ?? ''} onChange={e => run(() => command('game', e.target.value))}>
+                            <option disabled value="">Choose a game</option>
+                            <option value="apex">Apex Rush · 6 players</option><option value="riptide">Riptide · 2–4 players</option>
+                        </select></label>}
+                        {selectedGame && <>
+                            {leader && <button className="launch-party" disabled={selectedGame === 'riptide' && party.members.length > 4}
+                                onClick={() => run(async () => {
+                                    if (selectedGame !== game) await command('game', selectedGame)
+                                    await command('start', selectedGame)
+                                })}>
+                                {party.launch && game === selectedGame ? 'Start a new room' : 'Play together'}
                             </button>}
-                            {game === 'riptide' && party.members.length > 4 && <p>This room supports up to four players. Reduce your party or change games.</p>}
+                            {selectedGame === 'riptide' && party.members.length > 4 && <p>This room supports up to four players.</p>}
                             {party.launch && embedded?.game === game ?
                                 <p>{ended === party.launch ? 'Room closed. The leader can start a new room.' : party.room ? 'Party connected' : 'Connecting your party…'}</p> :
-                                embedded?.game !== game && <a href={'/?play=' + game} target={embedded ? '_top' : '_self'}>Launch {titles[game]} ↗</a>}
-                            {game === 'riptide' && party.members.length > 2 && <p>Duels take two players. Team and free-for-all rooms take up to four.</p>}
+                                !embedded && game && <a href={'/?play=' + game}>Launch {titles[game]} ↗</a>}
+                            {!embedded && game === 'riptide' && party.members.length > 2 && <p>Duels take two players. Team and free-for-all rooms take up to four.</p>}
                             {!leader && !party.launch && <p>Your game opens automatically when the leader starts.</p>}
                         </>}
-                        {embedded && party.launch && ended===party.launch && !leader && <button onClick={()=>{
+                        {embedded && embedded.game === game && party.launch && ended===party.launch && !leader && <button onClick={()=>{
                             post({type:'retry',launch:party.launch})
                             setEnded('')
                         }}>Rejoin room</button>}
                         {leader && (embedded || party.launch) && <button onClick={()=>run(()=>command('lobby'))}>Return party to lobby</button>}
-                        <h3>Party chat</h3>
-                        <div role="log" ref={log}>
-                            {!latest && <p>Only your party can see this chat.</p>}
-                            {party.messages.map(m => <p key={m.id}><strong>{m.code === code ? 'You' : m.name}</strong> {m.body}</p>)}
-                        </div>
-                        <form key={party.id} onSubmit={e => {
-                            e.preventDefault()
-                            const form = e.currentTarget
-                            void run(async () => {
-                                await command('chat', String(new FormData(form).get('message')))
-                                form.reset()
-                            })
-                        }}>
-                            <input name="message" aria-label="Party message" placeholder="Message your party" maxLength={300} required pattern=".*\S.*"/>
-                            <button>Send</button>
-                        </form>
                     </section>}
-                    <h3>Friends</h3>
-                    <FriendSearch api={api} friends={friends} invite={other => run(friendAction('invite',other), 'Friend request sent.')}/>
-                    {[...friends].sort((a,b) => Number(!!b.online)-Number(!!a.online)).map(f =>
-                        <div className="social-row" key={f.code}>
-                            <PlayerAvatar code={f.code}/><span>{f.name}<small>{!f.accepted ? (f.incoming ? 'Friend request' : 'Request sent') : f.online ? 'Online' : 'Offline'}</small></span>
-                            {!f.accepted ? <>
-                                {f.incoming && <button onClick={() => run(friendAction('accept',f.code))}>Accept</button>}
-                                <button onClick={() => run(friendAction('remove',f.code))}>{f.incoming ? 'Decline' : 'Cancel'}</button>
-                            </> :
-                                party && !party.members.some(m => m.code === f.code) && <button disabled={party.members.length >= 6} onClick={() => run(() => command('invite',f.code), 'Invitation sent.')}>Invite</button>}
-                        </div>)}
-                    {!!data?.blocked?.length && <h3>Blocked players</h3>}
-                    {data?.blocked?.map(p=><div key={p.code} className="social-row">
-                        <span>{p.name}</span><button onClick={()=>run(friendAction('unblock',p.code))}>Unblock</button>
-                    </div>)}
                 </fieldset>
             </div>
             {embedded && <div className="social-footer">

@@ -23,6 +23,11 @@
 }
 .social-panel[open] { display:flex; flex-direction:column; overflow:hidden }
 .social-panel > .social-row { margin-top:0 }
+.social-tabs { display:flex; gap:6px; margin:4px 0 12px }
+.social-tabs [role=tab] { flex:1; padding:10px; background:transparent; border-color:transparent }
+.social-tabs [aria-selected=true] { background:#ffdc39; border-color:#161519; box-shadow:2px 2px #161519 }
+.social-tabs [role=tab]:only-child { flex:none; padding:0; font-size:18px; border:none; background:none; box-shadow:none; cursor:default }
+.social-panel [hidden] { display:none }
 .social-content { flex:1; overflow:auto; overscroll-behavior:contain; margin-inline:-8px; padding-inline:8px }
 .social-panel .social-self { margin:4px 0 20px; font-size:17px }
 .social-footer { display:flex; justify-content:flex-end; padding-top:12px; padding-bottom:env(safe-area-inset-bottom) }
@@ -36,7 +41,6 @@
 .social-panel h3 { font-size:18px }
 .social-panel p { font-size:14px; padding:4px 0 }
 .social-panel [role=alert] { color:#a51b35 }
-.social-panel [role=log] { max-height:150px; overflow:auto; background:#ffffffad; padding:8px; border-radius:12px }
 .social-panel button:enabled:hover,.social-trigger:hover,.friend-search button:hover { background:#ffdc39 }
 .social-panel button:disabled { opacity:.55; cursor:default }
 .social-row,.friend-search form,.social-panel form,.group-card label {
@@ -44,8 +48,7 @@
 }
 .social-row > :is(span:not(.player-avatar),h2,h3) { flex:1; min-width:0; overflow-wrap:anywhere }
 .social-row small { display:block; font-size:12px; opacity:.78 }
-.group-card { border:2px solid #161519; padding:12px; border-radius:20px; margin:16px 0 20px; background:#e4d7ff; box-shadow:3px 3px #161519 }
-.group-card h3:not(.social-row h3) { margin:14px 0 6px }
+.group-card { border:2px solid #161519; padding:12px; border-radius:20px; margin:4px 0 12px; background:#e4d7ff; box-shadow:3px 3px #161519 }
 .social-panel a { text-decoration:underline; font-weight:800 }
 .social-panel .launch-party { display:flex; background:#ffdc39; text-decoration:none; margin:10px 0 }
 .friend-search input,.social-panel :is(input,select) {
@@ -54,8 +57,6 @@
 }
 .friend-search { margin-block:14px }
 .social-panel .social-row select { flex:0 0 102px; padding:7px }
-.social-panel details { margin:12px 0; padding:12px; border:2px solid #161519; border-radius:14px; background:white }
-.social-panel summary { cursor:pointer; font-weight:800 }
 .group-card > button { margin:4px 4px 4px 0 }
 .social-trigger:has(b) { background:#ffdc39 }
 @media(max-width:1100px) {

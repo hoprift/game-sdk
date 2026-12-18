@@ -1,0 +1,14 @@
+{
+  "name": "@mvriu5/hoprift-sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./game.js",
+    "./server": "./server.js",
+    "./social": "./social.tsx"
+  },
+  "scripts": { "test": "node --test *.test.js" },
+  "peerDependencies": { "react": ">=18", "react-dom": ">=18" },
+  "peerDependenciesMeta": { "react": {"optional": true}, "react-dom": {"optional": true} }
+}

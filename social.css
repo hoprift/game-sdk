@@ -9,7 +9,11 @@
     position:fixed; right:max(12px,env(safe-area-inset-right)); bottom:max(10px,env(safe-area-inset-bottom));
     z-index:1000; box-shadow:2px 3px #161519
 }
-.social-trigger svg { width:21px; height:21px; margin:0 }
+.social-trigger > svg { width:21px; height:21px; margin:0 }
+.social-trigger .party-stack { display:inline-flex; align-items:center }
+.party-stack .player-avatar { width:28px; border-width:2px }
+.party-stack .player-avatar + .player-avatar { margin-left:-13px }
+.party-stack strong { margin-left:5px; font-variant-numeric:tabular-nums }
 .social-trigger b { position:absolute; top:-7px; right:-4px; background:#161519; color:white; padding:3px 6px; border-radius:20px }
 .social-panel {
     box-sizing:border-box; width:min(440px,100%); max-width:100%; height:100dvh; max-height:100dvh;
@@ -17,6 +21,14 @@
     background:#fffbef; color:#161519; font:600 15px/1.45 'DM Sans Variable',sans-serif;
     overscroll-behavior:contain; overflow-wrap:anywhere
 }
+.social-panel[open] { display:flex; flex-direction:column; overflow:hidden }
+.social-panel > .social-row { margin-top:0 }
+.social-content { flex:1; overflow:auto; overscroll-behavior:contain; margin-inline:-8px; padding-inline:8px }
+.social-panel .social-self { margin:4px 0 20px; font-size:17px }
+.social-footer { display:flex; justify-content:flex-end; padding-top:12px; padding-bottom:env(safe-area-inset-bottom) }
+.social-panel .social-exit { background:#c32339; color:white; box-shadow:2px 2px #161519 }
+.social-panel .social-exit:enabled:hover { background:#98192d }
+.social-exit svg { width:18px; height:18px }
 .social-panel::backdrop { background:#17132369 }
 .social-panel fieldset { border:none; margin:0; padding:0; min-width:0 }
 .social-panel :is(h2,h3,p) { margin:0; letter-spacing:normal; line-height:1.35 }
@@ -47,7 +59,7 @@
 .group-card > button { margin:4px 4px 4px 0 }
 .social-trigger:has(b) { background:#ffdc39 }
 @media(max-width:1100px) {
-    .social-trigger span { display:none }
+    .social-trigger.social-floating .social-label { display:none }
     .social-trigger { padding:8px; min-width:42px }
 }
 @media(max-width:460px) {

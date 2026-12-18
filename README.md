@@ -1,6 +1,8 @@
 # Hoprift Game SDK
 
-Das private SDK enthält die gemeinsame React-Oberfläche für Freunde, Spielstatistiken und Party-Chat, die Browser-Anbindung der Spiele und den serverseitigen Proxy für Spielstände. Der SDK-Code liegt hier. Die drei Projekte bauen ihre versionierten Kopien ohne Zugang zum privaten Repository.
+Das private SDK enthält die gemeinsame React-Oberfläche für Freunde und Party-Chat, die Browser-Anbindung der Spiele und den serverseitigen Proxy für Spielstände. Der SDK-Code liegt hier. Die drei Projekte bauen ihre versionierten Kopien ohne Zugang zum privaten Repository.
+
+Ein Push ins SDK aktualisiert die Website und Spiele nicht automatisch. Für Änderungen am Social-Menü genügt der Host-Export mit anschließendem Push auf `main` in `hoprift/platform`. Nach dem Deployment laden beide Spiele das Menü beim nächsten Seitenaufruf von der Plattform. Änderungen an `game.js`, `server.js` oder `storage.js` müssen separat in die betroffenen Spiele exportiert und dort veröffentlicht werden.
 
 ## Lokale Integration
 

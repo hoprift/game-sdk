@@ -10,8 +10,9 @@
         frame.src = origin + '/social.html'
         frame.popover = 'manual'
         frame.style.cssText = 'position:fixed;inset:auto 12px 12px auto;margin:0;padding:0;border:0;background:transparent;z-index:2147483647;color-scheme:normal'
-        function size(open) {
-            frame.style.width = open ? 'min(440px,100vw)' : '138px'
+        function size(open, members = 0) {
+            const width = 138 + 15 * Math.min(6, Math.max(0, members || 0))
+            frame.style.width = open ? 'min(440px,100vw)' : `min(${width}px,100vw)`
             frame.style.height = open ? '100dvh' : '58px'
             frame.style.right = open ? '0' : 'max(4px, env(safe-area-inset-right))'
             frame.style.bottom = open ? '0' : 'max(4px, env(safe-area-inset-bottom))'
@@ -57,7 +58,7 @@
             const m = e.data
             if (m.type === 'panel') {
                 if (playing && m.open) post({type:'close'})
-                size(!playing && m.open)
+                size(!playing && m.open, m.members)
                 if (!ready) {
                     ready = true
                     adapter.socialReady?.(() => { if (!playing) post({type:'open'}) })

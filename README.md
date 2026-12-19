@@ -90,6 +90,37 @@ The platform hosts `social.html` and validates the parent window and game origin
 
 Use `sdk.storage.getItem` and `setItem` for string values. The cloud store accepts keys beginning with `apex-` or `riptide.` for the corresponding game. Other writes are ignored. Use `await sdk.progress()` to fetch state, stats, inventory and achievements.
 
+### Game settings
+
+Run `npm test` for the SDK suite. With both sibling games installed, run `node check-migration.mjs` from this repository for a local browser check. It uses Edge on Windows or Playwright Chromium elsewhere. Set `CHROME_PATH` to choose another executable.
+
+Keep the button, dialog, labels and rendering in the game. Initialize settings after the session resolves. Each group can mix shared fields with game-specific fields. Field names must be unique across groups in a profile.
+
+```js
+import { initGame, standaloneSettings, hotkeys } from './vendor/hoprift-sdk/game.js'
+
+const sdk = await initGame('apex')
+const settings = sdk?.settings ?? standaloneSettings('apex')
+const keys = hotkeys({gas:['KeyW','ArrowUp'], drift:['Space']}, {held:['gas']})
+const prefs = settings.create({
+    graphics: {graphics:true, cap:true, showFps:true, reflections:{default:true}},
+    audio: {muted:true, music:true, engine:{default:80, min:0, max:100}},
+    controls: {bindings:keys},
+    camera: {fov:{default:60, min:40, max:110}}
+}, {key:'apex-options', migrate:old=>({...old, bindings:keys.restore(old.bindings)})})
+
+prefs.onChange((values, changed) => console.log(changed, values))
+prefs.set('graphics','high')
+if (keys.bind(prefs.values.bindings,'gas','KeyZ',0)) prefs.save()
+prefs.reset('camera')
+```
+
+Use a distinct storage key for each profile. Keep the old key and map older fields in `migrate` to upgrade in place. Changes to `values` need an explicit `save()`. The return value reports acceptance by the local store. Cloud writes use the existing retry queue. For custom objects or arrays supply a `default` and a `validate(value)` function. Use `inputCode(event)` for keyboard, mouse and wheel capture. A successful bind returns `assigned` or `swapped`. Invalid swaps return false without editing the map.
+
+Shared names are graphics, cap, targetFps, showFps, hud (percent), muted, master, effects, music, world (volume percentages) and language. Use `true` for the standard rule or specify e.g. `sound:{shared:'muted',default:true,encode:v=>!v,decode:v=>!v}`. Omit unused fields. Bindings and custom fields stay local to the game.
+
+Deploy the platform API with migration `0009_game_settings.sql` before rolling out the games. The next launch reads account preferences. A legacy profile seeds missing shared values and keeps conflicting supported values as game overrides. Unsupported values fall back to a valid local value or the default. Call `prefs.override('graphics',true)` to keep a local preference or pass false to resume sharing. Standalone games, previews and older servers use only the game profile.
+
 [storage.js](storage.js) reapplies pending edits over the latest server state on a revision conflict. Once the account is known, it journals pending changes by game and account in local storage and retries after reload or reconnection. Until then, or when storage is blocked, keep the tab open. `sdk.returnToLobby()` waits for a successful flush before navigating.
 
 Call `progress(request, endpoint, key, session)` from [server.js](server.js) in the game's authenticated middleware at `/hoprift/progress`. Keep the platform key on the server. Locally, the platform can provide initial progress and a tab nonce through `hopriftBoot`. Game servers submit results and achievements directly to the internal API. The browser SDK cannot write leaderboard entries or wins.

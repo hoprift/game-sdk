@@ -2,6 +2,7 @@
 export type GameId = 'apex' | 'riptide'
 export type Stats = { played: number; wins: number; best: number | null }
 export type Progress = {
+    settings?: Record<string, string | boolean | number>
     state: Record<string, unknown>
     revision: number
     inventory: string[]

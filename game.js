@@ -1,4 +1,6 @@
 import { cloudStorage } from './storage.js'
+import { settingsFor } from './settings.js'
+export { standaloneSettings, hotkeys, inputCode, keyLabel, commonSettings } from './settings.js'
 import { gameOrigins, localOrigins } from './hosts.js'
 
 export const Hoprift = {init:initGame}
@@ -12,6 +14,7 @@ export function createPreviewGame({projectId}) {
     }
     return {
         game:projectId,
+        get settings(){return settingsFor(this.storage,projectId)},
         player:Object.freeze({name:'Preview',avatar:''}),
         storage:{
             getItem(key){return active().get(String(key))??null},
@@ -88,6 +91,7 @@ export async function initGame(options) {
     let mounted=false
     const sdk={
         game, lobby, storage:globalThis.hopriftStorage??localStorage,
+        get settings(){return settingsFor(this.storage,game)},
         progress:()=>progress(),
         async returnToLobby(){
             if(await this.storage.flush?.()===false)return

@@ -4,6 +4,8 @@ export function cloudStorage(game, initial, request, report, disk) {
     const pending = new Map()
     let saving, retry, delay=1000
     const prefix = game==='apex' ? 'apex-' : game+'.'
+    const sharedPrefix = prefix+'@shared/'
+    let shared
     function persist(key,value){
         if(!journal)return
         try {
@@ -30,13 +32,22 @@ export function cloudStorage(game, initial, request, report, disk) {
         }
         owner=fresh.owner
         revision=fresh.revision
-        state={...fresh.state,...Object.fromEntries(pending)}
+        state={...fresh.state}
+        shared=fresh.settings && {...fresh.settings}
+        for(const [key,value] of pending){
+            if(!key.startsWith(sharedPrefix))state[key]=value
+            else if(shared)shared[key.slice(sharedPrefix.length)]=JSON.parse(value)
+        }
     }
     async function write() {
         if(revision===undefined)load(await request())
         while (pending.size) {
             const sent=new Map(pending)
-            const result=await request({state:{...state},revision,...(owner && {owner})})
+            const settings={}
+            for(const [key,value] of sent)if(key.startsWith(sharedPrefix))
+                settings[key.slice(sharedPrefix.length)]=JSON.parse(value)
+            const result=await request({state:{...state},revision,...(owner && {owner}),
+                ...(Object.keys(settings).length && {settings})})
             if (result===null) {
                 load(await request())
                 throw Error('Save changed on another device. Retrying…')
@@ -69,9 +80,23 @@ export function cloudStorage(game, initial, request, report, disk) {
     if(!initial || pending.size)void flush()
     return {
         flush,
+        get shared(){
+            return shared && {
+                get(id){return shared[id]},
+                set(id,value){
+                    if(shared[id]===value)return
+                    shared[id]=value
+                    const key=sharedPrefix+id
+                    pending.set(key,JSON.stringify(value))
+                    persist(key,JSON.stringify(value))
+                    // Batch shared edits with the profile written in the same turn.
+                    queueMicrotask(()=>{if(pending.size&&!saving)void flush()})
+                }
+            }
+        },
         getItem(key){return Object.hasOwn(state,key)&&typeof state[key]==='string'?state[key]:null},
         setItem(key,value){
-            if(!key.startsWith(prefix)||state[key]===String(value))return
+            if(!key.startsWith(prefix)||key.startsWith(sharedPrefix)||state[key]===String(value))return
             state[key]=String(value)
             pending.set(key,state[key])
             persist(key,state[key])

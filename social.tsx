@@ -5,7 +5,7 @@ import { PlayerAvatar } from './player-avatar.tsx'
 import './social.css'
 
 type Api = Parameters<typeof hopriftGame>[1]
-type Person = { name: string; code: string; online?: boolean; playing?: GameId }
+type Person = { name: string; code: string; online?: boolean; playing?: GameId; joinFailed?: boolean }
 type Friend = Person & { accepted: boolean; incoming: boolean }
 type Party = {
     launch: string | null; recent: boolean; lobby: boolean
@@ -80,6 +80,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     const game = party?.game
     const leader = party?.leader === code
     const selectedGame = embedded?.game ?? game
+    const otherGame = embedded?.game==='apex' ? 'riptide' : 'apex'
     const partyOpen = !!party && tab === 'party'
     useEffect(() => {
         setTab(party?.id ? 'party' : 'friends')
@@ -90,12 +91,42 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         setNotice('')
     }, [partyOpen])
     const [ended,setEnded] = useState('')
+    const [result,setResult] = useState<{launch:string;failed:boolean}>()
+    const reporting = useRef(false)
+    const retried = useRef('')
+    const launchKey = 'hoprift.launch.' + code
     const posting = useRef(false)
     const navigation = useRef('')
     const seenLobby = useRef<boolean | undefined>(undefined)
     function post(data:object) {
         if (embedded) parent.postMessage({channel:'hoprift', ...data}, embedded.origin)
     }
+    // Reconcile on the existing party poll, including after a failed POST.
+    useEffect(()=>{
+        if(!embedded || !party || !result || result.launch!==party.launch || reporting.current)return
+        const me=party.members.find(m=>m.code===code)
+        if(!me || Boolean(me.joinFailed)===result.failed)return
+        reporting.current=true
+        api('/api/party','POST',{party:party.id,launch:party.launch,action:result.failed?'join_failed':'joined'})
+            .catch(()=>setError('Could not update party status. Retrying…'))
+            .finally(()=>{reporting.current=false})
+    },[party,result,embedded,code])
+    function rejoin(launch:string){
+        post({type:'retry',launch})
+        setEnded('')
+    }
+    useEffect(()=>{
+        if(!embedded || !party?.room || !result?.failed || result.launch!==party.launch ||
+            ended!==result.launch || retried.current===ended)return
+        const retry=()=>{
+            if(!navigator.onLine || retried.current===ended)return
+            retried.current=ended
+            rejoin(ended)
+        }
+        const timer=window.setTimeout(retry,3000)
+        window.addEventListener('online',retry)
+        return ()=>{clearTimeout(timer);window.removeEventListener('online',retry)}
+    },[ended,result,party?.launch,party?.room,embedded])
     useEffect(() => {
         if (!embedded) return
         post({type:'panel',open, members:party?.members.length ?? 0})
@@ -114,12 +145,25 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             if (e.source !== parent || e.origin !== embedded.origin || e.data?.channel !== 'hoprift') return
             if (e.data.type === 'close') { dialog.current?.close(); setOpen(false) }
             if (e.data.type === 'open') setOpen(true)
+            if (e.data.type === 'blocked') {
+                if(!e.data.launch)seenLobby.current=false
+                else if(navigation.current===e.data.launch){
+                    navigation.current=''
+                    if(localStorage.getItem(launchKey)===e.data.launch)localStorage.removeItem(launchKey)
+                }
+                return
+            }
             if (e.data.type === 'toggle') {
                 if (open) dialog.current?.close()
                 else setOpen(true)
             }
             if (!party?.launch || e.data.launch !== party.launch || game !== embedded.game) return
             if (e.data.type === 'ended') setEnded(party.launch)
+            if (e.data.type === 'joined' || e.data.type === 'join_failed') {
+                const failed=e.data.type==='join_failed'
+                setResult({launch:party.launch,failed})
+                if(failed)setEnded(party.launch)
+            }
             if (e.data.type !== 'room' || !leader || posting.current || party.room) return
             posting.current = true
             try {
@@ -145,7 +189,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             if (!party) post({type:'leave'})
             return
         }
-        const key = 'hoprift.launch.' + code
+        const key = launchKey
         if (embedded?.game === game) {
             localStorage.setItem(key,party.launch)
             const me = party.members.find(m => m.code === code)
@@ -156,7 +200,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             // Navigate the existing tab. No popup permission or shared login token is needed.
             navigation.current = party.launch
             localStorage.setItem(key,party.launch)
-            if (embedded) post({type:'switch',game})
+            if (embedded) post({type:'switch',game,launch:party.launch})
             else if (onLaunch) onLaunch(game)
             else location.assign('/?play=' + game)
         }
@@ -291,7 +335,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                         </div>
                         {party.members.map(m => <div className="social-row" key={m.code}>
                             <PlayerAvatar code={m.code}/><span>{m.name}{m.code === code && ' (you)'}</span>
-                            {m.code === party.leader ? 'Leader' : m.online ? 'Online' : 'Offline'}
+                            <span>{m.joinFailed ? 'Join failed' : m.code === party.leader ? 'Leader' : m.online ? 'Online' : 'Offline'}</span>
                             {leader && m.code !== code && <select aria-label={'Manage '+m.name} value="" onChange={e=>{
                                 const action=e.target.value
                                 if(action)setControl({id:party.id,action,target:m,label:e.target.selectedOptions[0].text})
@@ -325,15 +369,15 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                             </button>}
                             {selectedGame === 'riptide' && party.members.length > 4 && <p>This room supports up to four players.</p>}
                             {party.launch && embedded?.game === game ?
-                                <p>{ended === party.launch ? 'Room closed. The leader can start a new room.' : party.room ? 'Party connected' : 'Connecting your party…'}</p> :
+                                <p>{ended === party.launch ? (result?.launch===ended && result.failed ? 'Could not connect to the room.' : 'Room closed. The leader can start a new room.') : party.room ? 'Party connected' : 'Connecting your party…'}</p> :
                                 !embedded && game && <a href={'/?play=' + game}>Launch {titles[game]} ↗</a>}
                             {!embedded && game === 'riptide' && party.members.length > 2 && <p>Duels take two players. Team and free-for-all rooms take up to four.</p>}
                             {!leader && !party.launch && <p>Your game opens automatically when the leader starts.</p>}
                         </>}
-                        {embedded && embedded.game === game && party.launch && ended===party.launch && !leader && <button onClick={()=>{
-                            post({type:'retry',launch:party.launch})
-                            setEnded('')
-                        }}>Rejoin room</button>}
+                        {embedded && embedded.game === game && party.launch && ended===party.launch && party.room &&
+                            <button onClick={()=>rejoin(ended)}>Rejoin room</button>}
+                        {leader && embedded && <button disabled={otherGame==='riptide' && party.members.length>4}
+                            onClick={()=>run(()=>command('switch',otherGame))}>Switch party to {titles[otherGame]}</button>}
                         {leader && (embedded || party.launch) && <button onClick={()=>run(()=>command('lobby'))}>Return party to lobby</button>}
                     </section>}
                 </fieldset>

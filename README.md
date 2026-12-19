@@ -24,21 +24,28 @@ Vor dem Einlesen der Spieleinstellungen initGame aufrufen. Außerhalb der konfig
 ```js
 import {initGame} from './vendor/hoprift-sdk/game.js'
 
-const sdk = await initGame({
-    game: 'apex',
-    origin: 'https://racing.ahsmus.com',
-    localOrigin: 'http://127.0.0.1:5192'
-})
-sdk?.mount({
-    enter(match) {
-        if (match.host) createRoom(match.name, match.size, code => match.ready(code))
-        else joinRoom(match.name, match.room)
-        onRoomExit(() => match.end())
-    },
-    leave() { disconnectRoom() },
-    resize(size) { chooseCapacity(size) }
+const sdk = await initGame('apex')
+sdk?.on('leave', disconnectRoom)
+sdk?.on('resize', chooseCapacity)
+sdk?.on('join', async match => {
+    if (match.host) match.ready(await createRoom(match.name, match.size))
+    else {
+        const seat = match.resumeToken
+            ? await resumeRoom(match.room, match.resumeToken)
+            : await joinRoom(match.name, match.room)
+        match.joined(seat.token)
+    }
+    onRoomExit(() => match.end())
 })
 ```
+
+Auch `Hoprift.init('racing')` und `Hoprift.init('shooter')` funktionieren. Die Spiel-IDs heißen `apex` und `riptide`. Die Hostnamen stehen in `hosts.js`. Die Konfiguration per Objekt und `mount(adapter)` bleiben verfügbar. Bei `on` startet das Menü, sobald Join und Leave registriert sind. Pro Ereignis gilt der zuletzt registrierte Handler. Die TypeScript-Typen liegen in `game.d.ts`.
+
+Kern und der Spielclient übernehmen die Wiederverbindung mit dem reservierten Platz. Erst bei endgültigem Fehlschlag ruft der Adapter `match.failed()` auf. Ein abgelehntes Join-Promise hat denselben Effekt. Die Party sieht den Fehler bis zum erfolgreichen Beitritt oder nächsten Start. Bei bekanntem Raum versucht das Menü den Beitritt einmal erneut, danach manuell über „Rejoin room“. Ein freiwilliger Ausstieg über `match.end()` löst keinen automatischen Versuch aus.
+
+Nach einem Reload tritt auch der Leiter einem veröffentlichten Raum bei. Für den reservierten Platz melden alle Clients inklusive Host mit `match.joined(token)` den jeweils aktuellen Wiederverbindungsschlüssel des Spielservers. Erst beim Verlassen der Seite legt das SDK ihn im Tab-Speicher ab. Der nächste Beitritt liest ihn einmalig für denselben Start innerhalb von 20 Sekunden. Der Server prüft den Schlüssel. Hoprift-Zugangsdaten gehören nie in diesen Aufruf.
+
+Für Version 1.1 zuerst die Hoprift-API mit Migration `0006_party_join.sql` aktualisieren, anschließend Host und beide Spiele. Der Leiter kann im Spiel direkt wechseln. Die API prüft die Kapazität und startet das neue Spiel in derselben Transaktion. Lokal prüft `node party-games.test.mjs --switch` im Host-Projekt den Ablauf bei laufender Plattform.
 
 Die Funktionen im Adapter implementiert das Spiel. Der Host meldet den bestätigten Raumcode genau einmal. Racing übergibt zusätzlich den privaten Schlüssel, getrennt durch einen Doppelpunkt. Der Gruppenleiter steuert gemeinsame Starts und die Rückkehr zur Lobby. Der aktuelle Spielserver behält die Kontrolle über seinen Match-Host und die Bereitschaft. Ein Leaderwechsel betrifft die Plattformgruppe.
 
@@ -46,7 +53,7 @@ Die Funktionen im Adapter implementiert das Spiel. Der Host meldet den bestätig
 
 - Das Menü läuft auf der Hoprift-Domain in social.html. embed.tsx prüft das Elternfenster und die Spielherkunft. Das Spiel erhält über sdk.player Anzeigename und Avatar nach dem Laden des Menüs. Zugangstoken bleiben bei Hoprift.
 - sdk.storage.getItem und setItem speichern Zeichenketten mit Spielpräfix. Für Apex gilt apex-, für Riptide riptide. mit Punkt. Bei Versionskonflikten werden ausstehende Änderungen auf die neueste Serverversion angewendet. sdk.progress() lädt Spielstand, Statistik, Inventar und Erfolge. sdk.returnToLobby() wartet auf ausstehende Speicherungen.
-- Die authentifizierte Middleware ruft progress aus server.js für /hoprift/progress auf. game.js nutzt in der lokalen Entwicklungsumgebung den vorhandenen Hoprift-Speicher. Bei nicht erreichbarem Cloud-Speicher zum Spielstart warnt die Oberfläche und verwendet lokale Einstellungen bis zum Neuladen.
+- Die authentifizierte Middleware ruft progress aus server.js für /hoprift/progress auf. Lokal übergibt die Plattform den Startspielstand und die Tab-Kennung. Nach dem ersten erfolgreichen Abruf speichert das SDK offene Änderungen pro Spiel und Konto im lokalen Browserspeicher. Bei Rückkehr des Netzes und nach erneutem Laden werden sie mit dem Server abgeglichen. Bis das Konto bekannt ist oder bei gesperrtem Browserspeicher bleiben Änderungen nur im offenen Tab. Navigation wartet auf die Synchronisierung.
 - Spielserver melden Ergebnisse und Erfolge direkt an die interne Hoprift-API. Das Browser-SDK hat keinen Schreibzugriff auf Ranglisten oder Siege.
-- Der Hoprift-Host benötigt React, React DOM, die Social-API einschließlich Migration 0005_party_controls.sql, die Domainfreigaben für die Einbettung und die Spielkonfiguration. Neue Spiele benötigen eine registrierte ID, zulässige Herkunft, Raumvalidierung und Kapazitätsgrenze in der Plattform.
+- Der Hoprift-Host benötigt React, React DOM, die aktuelle Social-API, die Domainfreigaben für die Einbettung und die Spielkonfiguration. Neue Spiele benötigen eine registrierte ID, zulässige Herkunft, Raumvalidierung und Kapazitätsgrenze in der Plattform.
 - F4 oder Social öffnet das Menü. Ein Ausschluss gilt bis zur Auflösung der Party. Eine zusätzliche Blockierung trennt die Freundschaft und verhindert weitere gemeinsame Partys bis zur Freigabe.

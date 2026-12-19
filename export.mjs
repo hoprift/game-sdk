@@ -7,6 +7,8 @@ if(!target||!['game','host'].includes(kind))throw Error('Usage: node export.mjs 
 const out=resolve(target,'vendor/hoprift-sdk')
 await mkdir(out,{recursive:true})
 const files=kind==='game'?['game.js','server.js','storage.js']:['social.tsx','social.css','player-avatar.tsx','hoprift.ts']
+files.push('hosts.js')
+if(kind==='game')files.push('game.d.ts','hoprift.ts')
 for(const file of files)await copyFile(resolve(here,file),resolve(out,file))
 if(kind==='host')await copyFile(resolve(here,'hoprift-social.js'),resolve(target,'public/hoprift-social.js'))
 const {version}=JSON.parse(await readFile(resolve(here,'package.json'),'utf8'))

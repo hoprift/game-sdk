@@ -1,9 +1,15 @@
 import { cloudStorage } from './storage.js'
+import { gameOrigins, localOrigins } from './hosts.js'
 
-export async function initGame({game,origin,localOrigin,lobby='https://hoprift.ahsmus.com',localLobby='http://127.0.0.1:5189'}) {
+export const Hoprift = {init:initGame}
+
+export async function initGame(options) {
+    if(typeof options==='string')options={game:options==='racing'?'apex':options==='shooter'?'riptide':options}
+    let {game,origin=gameOrigins[game],localOrigin=localOrigins[game],lobby='https://hoprift.ahsmus.com',localLobby='http://127.0.0.1:5189'}=options
     const local=location.origin===localOrigin
     if(!local && location.origin!==origin) return null
     if(local) lobby=localLobby
+    const boot=local ? globalThis.hopriftBoot : undefined
     function warning(message){
         const id='hoprift-save-status'
         if(!message) return document.getElementById(id)?.remove()
@@ -17,7 +23,7 @@ export async function initGame({game,origin,localOrigin,lobby='https://hoprift.a
     async function progress(data){
         const res=await fetch('/hoprift/progress',{
             method:data?'PUT':'GET',cache:'no-store',redirect:'error',
-            headers:{'X-Hoprift-SDK':'1','Content-Type':'application/json'},
+            headers:{'X-Hoprift-SDK':'1','Content-Type':'application/json',...(boot && {'X-Hoprift-Tab':boot.nonce})},
             body:JSON.stringify(data),signal:AbortSignal.timeout(15000)
         })
         if(res.status===401||res.status===403)location.replace(lobby)
@@ -25,27 +31,31 @@ export async function initGame({game,origin,localOrigin,lobby='https://hoprift.a
         if(!res.ok)throw Error('Cloud save unavailable. Retrying…')
         return res.json()
     }
-    if(!local){
+    if(!local || boot){
         let checking=false
         const check=async()=>{
             if(checking)return
             checking=true
             try{
+                if(boot)return await progress()
                 const r=await fetch('/hoprift/session',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)})
-                if(r.status!==204) location.replace(lobby)
-            }catch{location.replace(lobby)}
+                if(r.status===401||r.status===403) location.replace(lobby)
+            }catch{ /* Temporary outage. The next check validates the session again. */ }
             finally{checking=false}
         }
         setInterval(check,30000)
         addEventListener('pageshow',e=>{if(e.persisted)void check()})
         document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check()})
-        try {
-            const initial=await progress()
-            globalThis.hopriftStorage=cloudStorage(game,initial,progress,warning)
-        }catch{
-            warning('Cloud save unavailable. Using local settings until reload.')
-        }
+        let initial, disk
+        try {disk=localStorage} catch { /* Storage may be disabled. */ }
+        try {initial=boot?.progress ?? await progress()}
+        catch {warning('Cloud unavailable. Keep this tab open until synced.')}
+        const storage=cloudStorage(game,initial,progress,warning,disk)
+        globalThis.hopriftStorage=storage
+        addEventListener('online',storage.flush)
     }
+    const adapter={}
+    let mounted=false
     const sdk={
         game, lobby, storage:globalThis.hopriftStorage??localStorage,
         progress:()=>progress(),
@@ -53,11 +63,21 @@ export async function initGame({game,origin,localOrigin,lobby='https://hoprift.a
             if(await this.storage.flush?.()===false)return
             location.assign(lobby+'/#games')
         },
-        mount(adapter){
+        on(event,handler){
+            const key=event==='join'?'enter':event
+            if(!['enter','leave','resize','socialReady'].includes(key))throw Error('Unknown game event')
+            adapter[key]=handler
+            if(adapter.enter && adapter.leave)this.mount(adapter)
+            return this
+        },
+        mount(handlers){
+            Object.assign(adapter,handlers)
+            if(mounted)return
+            mounted=true
             const script=document.createElement('script')
             script.src=lobby+'/hoprift-social.js'
             script.onload=()=>window.HopriftSocial.mount(game,adapter)
-            script.onerror=()=>{script.remove();setTimeout(()=>this.mount(adapter),5000)}
+            script.onerror=()=>{script.remove();mounted=false;setTimeout(()=>this.mount(adapter),5000)}
             document.head.append(script)
         }
     }

@@ -15,7 +15,7 @@ npm test
 node export.mjs ../hoprift host
 node export.mjs ../racing game
 node export.mjs ../shooter game
-node export.mjs ../Studio game
+node export.mjs ../Studio studio
 ```
 
 [The exporter](export.mjs) overwrites the selected files in each target's `vendor/hoprift-sdk/` and writes a `VERSION` file. Consumers build from those copies without needing access to this private repository.
@@ -23,9 +23,41 @@ node export.mjs ../Studio game
 | Target | Contents | When to deploy |
 | --- | --- | --- |
 | `host` | React social panel, avatars, styles, shared types and origins, plus `public/hoprift-social.js` | Deploy the platform to update the shared menu. Games load it on their next page visit. |
-| `game` | Browser and preview APIs, TypeScript declarations, storage, server proxy, shared types and origins | Rebuild each affected game or Studio after exporting. |
+| `game` | Browser and preview APIs, TypeScript declarations, storage, server proxy, shared types and origins | Rebuild each affected game after exporting. |
+| `studio` | Creator and preview APIs, settings and types, plus the TypeScript entry point | Rebuild Studio and its isolated player. |
 
-For a release, bump the version in [package.json](package.json) and commit the regenerated files with each consumer. Pushing SDK changes alone leaves deployed copies unchanged. The platform supplies React and React DOM 18 or later. Its `social.test.mjs` and `party-games.test.mjs` cover browser integration. Run `node party-games.test.mjs --switch` there with the local stack running to check game switching.
+For a release, bump the version in [package.json](package.json) and [runtime.js](runtime.js) and commit the regenerated files with each consumer. Pushing SDK changes alone leaves deployed copies unchanged. The platform supplies React and React DOM 18 or later.
+
+Build both games before starting the local stack. In the platform checkout run `npm run test:party-games -- --match` to play a live duel, switch the party back to racing and verify the server acknowledges both drivers. Run `npm run test:party-games -- --switch` separately to exercise failed joins, offline saves and reconnection.
+
+## Game registration and permissions
+
+The host can keep a registry per catalog. Entries are immutable and IDs must be unique within that registry. Registration is local metadata. The platform API still controls online launches, session validation and room limits.
+
+```js
+import {createRegistry,createCreatorGame} from './vendor/hoprift-sdk/game.ts'
+const catalog=createRegistry()
+const entry=catalog.register({
+    id:'switchback',version:'12',maxPlayers:1,minSdk:'1.4.0',permissions:['storage']
+})
+const game=createCreatorGame(entry)
+if(game.supports('saves')) {
+    const score=game.saveSlot({key:'score',version:1,defaults:0})
+    score.write(score.read()+1)
+}
+```
+
+`minSdk` requires the same major and at least the specified minor and patch release. Read `sdkVersion` for the installed version. Creator games run locally with one player. The trusted player selects grants from `player`, `storage`, `progress` and `settings` (requires storage). Missing grants omit methods and properties. Keep the existing isolated player origin and never forward arbitrary project permissions or platform credentials.
+
+## Lifecycle and saves
+
+Apex Rush and Riptide call `await openGame(id)` once per page. It selects a platform or standalone session. Call `screen('menu')` after loading, then `screen('start')`, `screen('pause')`, `screen('restart')` or `screen('end')` as the game changes state. This also updates the social menu's visibility. Use `values.get(key)` and `values.set(key,value)` for existing string keys. They return null or false when storage is unavailable. A successful write means the value reached the local cache.
+
+Use `party.mount({busy,enter,leave})` to connect an existing room client. The SDK calls leave before replacing a match or interrupting a busy client. Call `party.close(error)` from the game's cleanup path after retries are exhausted, or `party.close()` for a voluntary exit. The current `party.match` supplies the existing ready and joined callbacks. Keep the network protocol, seat tokens and room rules in the games.
+
+Use `game.lifecycle.subscribe(({event,previous,phase})=>...)` and call the returned function to unsubscribe. Report changes from the existing game loop with `game.lifecycle.report(event)`. The initial phase is loading. Events are load, ready, start, pause, resume, restart and end. Starting after pause signals resume and starting after end signals restart. Notifications have no effect on simulation, party state or scores. Standalone builds can use `standaloneGame('apex')` or `standaloneGame('riptide')` when initialization returns null.
+
+Each JSON save slot uses `key.vN` and treats the unsuffixed key as version zero. On first read the SDK finds the latest available version up to N, applies `migrate(value,fromVersion)` one step at a time and persists the validated result. Use the existing game prefix for cloud storage. `reset()` writes the defaults to the current version. Old keys stay readable by earlier builds. Invalid JSON, rejected validation and missing migrations throw. Settings retain their own migration hooks. Kern owns replay and simulation compatibility.
 
 ## Studio previews
 

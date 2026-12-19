@@ -21,6 +21,7 @@ for(const dir of ['shooter','racing']){
   if(game==='shooter')localStorage['riptide.settings.v1']=JSON.stringify({graphics:'high',third:true,volMusic:.42,crosshair:{gap:12},bindings:{KeyW:'KeyZ'}})
   else{
    localStorage['apex-preferences-v1']=JSON.stringify({graphics:'low',fov:78,keys:{w:['KeyZ','ArrowUp']}})
+   localStorage['apex-rush-garage']=JSON.stringify({plate:'LEGACY'})
    localStorage['apex-mix']=JSON.stringify({music:32,musicOn:false})
   }
  },dir)
@@ -53,6 +54,12 @@ for(const dir of ['shooter','racing']){
   assert.equal(s.fov,78)
   assert.equal(s.graphics,'high')
  }
+ const runtime=await page.evaluate(async()=>{
+  const {game}=await import('/hoprift-session.js')
+  return {phase:game.lifecycle.phase,id:game.manifest.id,saves:game.supports('saves')}
+ })
+ assert.deepEqual(runtime,{phase:'ready',id:dir==='shooter'?'riptide':'apex',saves:true})
+ if(dir==='racing')assert.equal(await page.evaluate(()=>JSON.parse(localStorage['apex-rush-garage.v1']).plate),'LEGACY')
  console.log(dir,'OK')
  await page.close()
  }catch(e){console.error(dir,e.message);process.exitCode=1}finally{await server.close()}

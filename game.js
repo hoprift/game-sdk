@@ -5,35 +5,76 @@ import { gameOrigins, localOrigins } from './hosts.js'
 
 export const Hoprift = {init:initGame}
 
-export function createPreviewGame({projectId}) {
-    if(typeof projectId!=='string' || !projectId.trim())throw new TypeError('Preview requires a projectId')
-    let items=new Map(), revision=0
-    function active(){
-        if(!items)throw Error('Preview disposed')
-        return items
+export {createCreatorGame,createPreviewGame} from './creator.js'
+export {createRegistry,sdkVersion} from './runtime.js'
+import {createRegistry,runtime} from './runtime.js'
+
+const trusted=['storage','settings','player','progress','social','cloud']
+const games=createRegistry()
+for(const [id,maxPlayers] of Object.entries({apex:6,riptide:4})){
+    games.register({id,maxPlayers,version:'1',permissions:trusted})
+}
+export function standaloneGame(game){
+    const entry=games.get(game)
+    if(!entry)throw Error('Unknown game')
+    const storage={
+        getItem:key=>localStorage.getItem(key),
+        setItem:(key,value)=>localStorage.setItem(key,value)
     }
-    return {
-        game:projectId,
-        get settings(){return settingsFor(this.storage,projectId)},
-        player:Object.freeze({name:'Preview',avatar:''}),
-        storage:{
-            getItem(key){return active().get(String(key))??null},
-            setItem(key,value){
-                key=String(key)
-                value=String(value)
-                if(active().get(key)===value)return
-                items.set(key,value)
-                revision++
+    const manifest=Object.freeze({...entry,permissions:Object.freeze(['storage','settings'])})
+    return {...runtime(manifest,storage),game,storage,settings:settingsFor(storage,game)}
+}
+
+// One instance per first-party game entry point. Keep previews free of browser hooks.
+export async function openGame(id){
+    const sdk=(globalThis.location && await initGame(id)) || standaloneGame(id)
+    const {storage,lifecycle}=sdk
+    let current=null
+    const party={
+        get match(){return current},
+        mount({busy,leave,enter,...handlers}){
+            const bridge=sdk.mount?sdk:globalThis.hopriftGame
+            bridge?.mount({
+                ...handlers,
+                enter(match){
+                    if(current||busy())leave()
+                    current=match
+                    return enter(match)
+                },
+                leave(){if(current)leave()}
+            })
+        },
+        close(failure){
+            const match=current
+            current=null
+            if(failure&&match?.failed)match.failed()
+            else match?.end()
+        }
+    }
+    return Object.assign(sdk,{
+        party,
+        // Optional preferences and records must tolerate blocked browser storage.
+        values:{
+            get(key){
+                try{return storage.getItem(key)??null}catch{return null}
+            },
+            set(key,value){
+                try{
+                    const text=String(value)
+                    storage.setItem(key,text)
+                    return storage.getItem(key)===text
+                }catch{return false}
             }
         },
-        async progress(){
-            return {
-                state:Object.fromEntries(active()),revision,
-                inventory:[],achievements:[],stats:{played:0,wins:0,best:null}
-            }
-        },
-        dispose(){items=null}
-    }
+        screen(event){
+            if(event==='menu'){
+                if(lifecycle.phase==='loading')lifecycle.report('ready')
+                else if(['playing','paused'].includes(lifecycle.phase))lifecycle.report('end')
+            }else lifecycle.report(event)
+            const {phase}=lifecycle
+            document.body.dataset.gameState=phase==='playing'||phase==='paused'?phase:'menu'
+        }
+    })
 }
 
 export async function initGame(options) {
@@ -41,6 +82,10 @@ export async function initGame(options) {
     let {game,origin=gameOrigins[game],localOrigin=localOrigins[game],lobby='https://hoprift.ahsmus.com',localLobby='http://127.0.0.1:5189'}=options
     const local=location.origin===localOrigin
     if(!local && location.origin!==origin) return null
+    const manifest=options.manifest?createRegistry().register(options.manifest):
+        games.get(game)??createRegistry().register({id:game,maxPlayers:1,version:'1',permissions:trusted})
+    if(manifest.id!==game||trusted.some(p=>!manifest.permissions.includes(p)))
+        throw Error('Trusted game registration required')
     if(local) lobby=localLobby
     const boot=local ? globalThis.hopriftBoot : undefined
     function warning(message){
@@ -89,8 +134,10 @@ export async function initGame(options) {
     }
     const adapter={}
     let mounted=false
+    const storage=globalThis.hopriftStorage??localStorage
+    const active=local&&!boot?Object.freeze({...manifest,permissions:Object.freeze(manifest.permissions.filter(p=>p!=='cloud'))}):manifest
     const sdk={
-        game, lobby, storage:globalThis.hopriftStorage??localStorage,
+        ...runtime(active,storage),game,lobby,storage,
         get settings(){return settingsFor(this.storage,game)},
         progress:()=>progress(),
         async returnToLobby(){

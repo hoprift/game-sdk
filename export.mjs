@@ -3,12 +3,14 @@ import {resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const here=dirname(fileURLToPath(import.meta.url))
 const [target,kind]=process.argv.slice(2)
-if(!target||!['game','host'].includes(kind))throw Error('Usage: node export.mjs <path> game|host')
+if(!target||!['game','host','studio'].includes(kind))throw Error('Usage: node export.mjs <path> game|host|studio')
 const out=resolve(target,'vendor/hoprift-sdk')
 await mkdir(out,{recursive:true})
-const files=kind==='game'?['game.js','server.js','storage.js']:['social.tsx','social.css','player-avatar.tsx','hoprift.ts']
-files.push('hosts.js')
-if(kind==='game')files.push('game.d.ts','hoprift.ts','settings.js')
+const files=kind==='studio'?[]:kind==='game'?['game.js','server.js','storage.js']:['social.tsx','social.css','player-avatar.tsx','hoprift.ts']
+if(kind!=='studio')files.push('hosts.js')
+if(kind==='game')files.push('game.d.ts')
+if(kind!=='host')files.push('hoprift.ts','settings.js','settings.d.ts','creator.js','creator.d.ts','runtime.js','runtime.d.ts')
+if(kind==='studio')await writeFile(resolve(out,'game.ts'),"export * from './creator.js'\nexport {createRegistry,sdkVersion} from './runtime.js'\n")
 for(const file of files)await copyFile(resolve(here,file),resolve(out,file))
 if(kind==='host')await copyFile(resolve(here,'hoprift-social.js'),resolve(target,'public/hoprift-social.js'))
 const {version}=JSON.parse(await readFile(resolve(here,'package.json'),'utf8'))

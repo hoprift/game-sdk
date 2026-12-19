@@ -64,6 +64,12 @@
     color-scheme:dark; color:#fff9eb; background:#1b1924; border-color:#494459
 }
 .social-panel[data-theme=dark]::backdrop { background:#09081099 }
+/* The game iframe is only as wide as the drawer. A scrim would reveal its fixed edge. */
+.social-panel[data-embedded=true]::backdrop { background:transparent; transition:none }
+/* Hide the badge while the host expands the 58px launcher into a full-height frame. */
+@media (min-height:59px) {
+    #account .social-trigger[aria-haspopup=dialog] { visibility:hidden }
+}
 .social-panel[data-theme=dark] .group-card { background:#34294b; border-color:#756195; box-shadow:3px 3px #100e17 }
 .social-panel[data-theme=dark] [role=alert] { color:#ff99aa }
 .social-panel[data-theme=dark] :is(input,select) { background:#15141e; color:#fff9eb; border-color:#716b82 }
@@ -79,7 +85,7 @@
 .social-panel[data-theme=dark] :focus-visible { outline:2px solid #c8afff; outline-offset:2px }
 @media (prefers-reduced-motion:no-preference) {
     .social-panel[open] { transition:transform 220ms cubic-bezier(.2,.8,.25,1) }
-    .social-panel[open]::backdrop { transition:opacity 180ms ease }
+    .social-panel[open]:not([data-embedded=true])::backdrop { transition:opacity 180ms ease }
     .social-panel[data-state=closing] { transform:translateX(100%); transition:transform 180ms ease-in }
     .social-panel[data-state=closing]::backdrop { opacity:0 }
     @starting-style {

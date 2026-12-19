@@ -1,4 +1,13 @@
-export const sdkVersion='1.4.0'
+export const sdkVersion='1.5.0'
+
+// Only existing room clients belong here. Catalog entries cannot extend this list.
+export const roomLimits=Object.freeze({apex:6,riptide:4,castaway:6})
+export function roomCapacity(id,{playerMode,maxPlayers}={}){
+    if(!Object.hasOwn(roomLimits,id))return 0
+    const limit=roomLimits[id]
+    if(playerMode===undefined && maxPlayers===undefined)return limit
+    return (playerMode===undefined || playerMode==='multiplayer') && maxPlayers===limit ? limit : 0
+}
 
 function checkVersion(minimum){
     if(typeof minimum!=='string'||!/^\d+\.\d+\.\d+$/.test(minimum))throw TypeError('Invalid SDK version')
@@ -11,14 +20,17 @@ function checkVersion(minimum){
 export function createRegistry(){
     const entries=new Map()
     return {
-        register({id,version,maxPlayers,permissions=[],minSdk='1.0.0'}){
+        register({id,version,maxPlayers,playerMode,permissions=[],minSdk='1.0.0'}){
+            if(playerMode===undefined)
+                playerMode=maxPlayers>1 && roomCapacity(id)===maxPlayers?'multiplayer':'singleplayer'
             checkVersion(minSdk)
             if(typeof id!=='string'||!id.trim()||typeof version!=='string'||!version.trim()||
-                !Number.isSafeInteger(maxPlayers)||maxPlayers<1||!Array.isArray(permissions)||
+                !Number.isSafeInteger(maxPlayers)||!Array.isArray(permissions)||
+                !(playerMode==='singleplayer' && maxPlayers===1 || playerMode==='multiplayer' && maxPlayers>1)||
                 permissions.some(p=>!['storage','settings','progress','player','social','cloud'].includes(p)))
                 throw TypeError('Invalid game registration')
             if(entries.has(id))throw Error('Duplicate game: '+id)
-            const entry=Object.freeze({id,version,maxPlayers,minSdk,permissions:Object.freeze([...new Set(permissions)])})
+            const entry=Object.freeze({id,version,playerMode,maxPlayers,minSdk,permissions:Object.freeze([...new Set(permissions)])})
             entries.set(id,entry)
             return entry
         },

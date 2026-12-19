@@ -6,7 +6,7 @@ import {createRegistry,createCreatorGame,createPreviewGame,openGame,sdkVersion,s
 const project={id:'apex',version:'42',maxPlayers:1,permissions:['storage']}
 function replaceGlobal(t,key,value){
     const old=Object.getOwnPropertyDescriptor(globalThis,key)
-    Object.defineProperty(globalThis,key,{configurable:true,value})
+    Object.defineProperty(globalThis,key,{configurable:true,writable:true,value})
     t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key])
 }
 
@@ -26,7 +26,11 @@ test('one screen update drives lifecycle and social visibility',async t=>{
 
 test('party replacement closes the old match and reports failures once',async t=>{
     let adapter
-    replaceGlobal(t,'hopriftGame',{mount(value){adapter=value}})
+    replaceGlobal(t,'location',{origin:'http://127.0.0.1:5193'})
+    replaceGlobal(t,'localStorage',{})
+    replaceGlobal(t,'hopriftGame',undefined)
+    replaceGlobal(t,'window',{HopriftSocial:{mount(game,value){adapter=value}}})
+    replaceGlobal(t,'document',{createElement:()=>({}),head:{append:script=>script.onload()}})
     const {party}=await openGame('riptide')
     const log=[]
     party.mount({
@@ -35,8 +39,9 @@ test('party replacement closes the old match and reports failures once',async t=
         leave(){party.close()}
     })
     adapter.leave()
-    adapter.enter({name:'one',end:()=>log.push('left')})
-    adapter.enter({name:'two',failed:()=>log.push('failed')})
+    adapter.enter({size:2,name:'one',end:()=>log.push('left')})
+    adapter.enter({size:5,name:'oversized'})
+    adapter.enter({size:2,name:'two',failed:()=>log.push('failed')})
     party.close(true)
     party.close(true)
     adapter.leave()
@@ -59,7 +64,7 @@ test('registry snapshots host grants, checks version and isolates duplicate ids'
     assert.deepEqual(registry.list(),[entry])
     assert.throws(()=>entry.permissions.push('cloud'))
     assert.throws(()=>registry.register(project),/Duplicate/)
-    for(const minSdk of ['0.1.0','1.4.1','2.0.0','1.4'])
+    for(const minSdk of ['0.1.0','1.5.1','2.0.0','1.4'])
         assert.throws(()=>createCreatorGame({...project,minSdk}),/version/)
     for(const maxPlayers of [0,-1,1.5,2])
         assert.throws(()=>createCreatorGame({...project,maxPlayers}))
@@ -119,4 +124,62 @@ test('failed migrations leave source and destination untouched',()=>{
     assert.throws(()=>slot.read())
     assert.equal(game.storage.getItem('car'),'{}')
     assert.equal(game.storage.getItem('car.v1'),null)
+})
+
+test('Castaway remains standalone away from its exact local origin',async t=>{
+    const disk=new Map()
+    replaceGlobal(t,'localStorage',{getItem:key=>disk.get(key)??null,setItem:(key,value)=>disk.set(key,value)})
+    replaceGlobal(t,'location',{origin:'https://example.invalid'})
+    const game=await openGame('castaway')
+    assert.equal(game.manifest.maxPlayers,6)
+    assert.deepEqual(game.manifest.permissions,['storage','settings'])
+    assert.equal(game.supports('cloud'),false)
+    assert.equal(game.mount,undefined)
+    const slot=game.saveSlot({key:'castaway.island',version:1,defaults:0})
+    slot.write(32)
+    assert.equal(slot.read(),32)
+    assert.equal(disk.get('castaway.island.v1'),'32')
+    assert.ok(game.settings.create({display:{graphics:true}}).set('graphics','low'))
+    assert.equal(JSON.parse(disk.get('castaway.settings.v2')).graphics,'low')
+})
+
+test('Castaway local trusted session selects the party adapter and keeps cloud off without boot',async t=>{
+    replaceGlobal(t,'location',{origin:'http://127.0.0.1:5195'})
+    replaceGlobal(t,'localStorage',{getItem:()=>null,setItem(){}})
+    replaceGlobal(t,'hopriftGame',undefined)
+    const scripts=[]
+    replaceGlobal(t,'document',{createElement:()=>({}),head:{append:s=>scripts.push(s)}})
+    const game=await openGame('castaway')
+    assert.equal(game.game,'castaway')
+    assert.equal(game.manifest.maxPlayers,6)
+    assert.equal(game.supports('social'),true)
+    assert.equal(game.supports('cloud'),false)
+    assert.equal(game.lobby,'http://127.0.0.1:5189')
+    game.party.mount({busy:()=>false,enter(){},leave(){}})
+    assert.deepEqual(scripts.map(s=>s.src),['http://127.0.0.1:5189/hoprift-social.js'])
+})
+
+test('Castaway boot uses the account cache and flushes only game-prefixed changes',async t=>{
+    replaceGlobal(t,'location',{origin:'http://127.0.0.1:5195'})
+    replaceGlobal(t,'hopriftBoot',{nonce:'tab',progress:{owner:'pilot',revision:4,state:{'castaway.island.v1':'5'}}})
+    replaceGlobal(t,'hopriftGame',undefined)
+    replaceGlobal(t,'hopriftStorage',undefined)
+    const disk=new Map()
+    replaceGlobal(t,'localStorage',{length:0,getItem:key=>disk.get(key)??null,setItem:(key,value)=>disk.set(key,value),removeItem:key=>disk.delete(key)})
+    replaceGlobal(t,'setInterval',()=>0)
+    replaceGlobal(t,'addEventListener',()=>{})
+    replaceGlobal(t,'document',{addEventListener(){},getElementById:()=>null})
+    const requests=[]
+    replaceGlobal(t,'fetch',async (path,options)=>{
+        requests.push({path,body:JSON.parse(options.body),nonce:options.headers['X-Hoprift-Tab']})
+        return {ok:true,status:200,json:async()=>({revision:5})}
+    })
+    const game=await openGame('castaway')
+    assert.ok(game.supports('cloud'))
+    const slot=game.saveSlot({key:'castaway.island',version:1,defaults:0})
+    assert.equal(slot.read(),5)
+    assert.equal(game.values.set('riptide.island',22),false)
+    slot.write(7)
+    await game.storage.flush()
+    assert.deepEqual(requests,[{path:'/hoprift/progress',body:{owner:'pilot',revision:4,state:{'castaway.island.v1':'7'}},nonce:'tab'}])
 })

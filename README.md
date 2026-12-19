@@ -2,7 +2,7 @@
 
 # Hoprift Game SDK
 
-The SDK connects Apex Rush and Riptide to Hoprift parties and cloud saves. Studio uses a smaller, in-memory preview API so creators can test rounds without a platform account.
+The SDK connects Apex Rush, Riptide and local Castaway sessions to Hoprift parties and cloud saves. Studio uses a smaller, in-memory preview API so creators can test rounds without a platform account.
 
 [Export the SDK](#export-the-sdk) · [Studio previews](#studio-previews) · [Multiplayer](#multiplayer) · [Cloud saves](#cloud-saves)
 
@@ -15,6 +15,7 @@ npm test
 node export.mjs ../hoprift host
 node export.mjs ../racing game
 node export.mjs ../shooter game
+node export.mjs ../castaway game
 node export.mjs ../Studio studio
 ```
 
@@ -22,7 +23,7 @@ node export.mjs ../Studio studio
 
 | Target | Contents | When to deploy |
 | --- | --- | --- |
-| `host` | React social panel, avatars, styles, shared types and origins, plus `public/hoprift-social.js` | Deploy the platform to update the shared menu. Games load it on their next page visit. |
+| `host` | React social panel, avatars, styles, shared types and origins, plus `public/hoprift-social.js` | Hosts containing `src/entries/hoprift-social.ts` receive `hosts.ts` and build that adapter themselves. Deploy the platform to update the shared menu. Games load it on their next page visit. |
 | `game` | Browser and preview APIs, TypeScript declarations, storage, server proxy, shared types and origins | Rebuild each affected game after exporting. |
 | `studio` | Creator and preview APIs, settings and types, plus the TypeScript entry point | Rebuild Studio and its isolated player. |
 
@@ -48,6 +49,18 @@ if(game.supports('saves')) {
 ```
 
 `minSdk` requires the same major and at least the specified minor and patch release. Read `sdkVersion` for the installed version. Creator games run locally with one player. The trusted player selects grants from `player`, `storage`, `progress` and `settings` (requires storage). Missing grants omit methods and properties. Keep the existing isolated player origin and never forward arbitrary project permissions or platform credentials.
+
+## Player mode and vendor integration
+
+Studio must ask for `playerMode` before the first prompt of a new project. Store `'singleplayer' | 'multiplayer'` on the project independently of `mode` and chat. Pass it to `createPreviewGame({projectId,playerMode})`. An omitted value defaults to singleplayer for existing projects. The preview exposes the choice as `preview.playerMode`. Its effective manifest always has `playerMode: 'singleplayer'` and `maxPlayers: 1`. No Creator room adapter exists. Keep the Creator grants and isolation above even for projects named after built-in games.
+
+Registrations describe runtime configuration. Solo requires exactly one seat. Multiplayer requires an explicit safe integer above one. Legacy registrations with multiple seats must match a built-in ID and its existing limit. A catalog entry alone cannot enable rooms. Check `sdk.supports('multiplayer')` on a trusted session. Standalone and preview sessions return false. Unknown games no longer receive default account permissions. Trusted multiplayer requires the configured game origin and matching room limit (Apex 6, Riptide 4, local Castaway 6).
+
+Update the host, games and Studio together using the exports above. The host now needs both runtime files. A TypeScript host must also port the checks from `hoprift-social.js` into its own adapter and forward both fields from the validated iframe handshake into `Social`'s `embedded` prop.
+
+- `HopriftSocial.mount(game, adapter, {playerMode,maxPlayers})` forwards both fields on `init`. Only known legacy clients can omit them. Validate origin, source and the host catalog. Reject inconsistent metadata.
+- Solo keeps the social panel, profile, friends and manual lobby exit (`manual: true`). Suppress party invitations, joins, automatic navigation, retries and room callbacks. Leave chat independent.
+- Verify positive integer `size` on every `match` and `switch`, including resizes, against the destination's supported capacity. The server must independently check membership, runtime availability, invitations, joins and free seats at launch and admission. The SDK cannot enforce server policy or supply multiplayer for generated games.
 
 ## Lifecycle and saves
 
@@ -85,7 +98,7 @@ Disposal is safe to repeat. Subsequent storage access throws and `progress()` re
 
 ## Multiplayer
 
-Call `initGame` before reading settings. It returns `null` outside the configured game origins, so standalone builds can use their own settings and room logic. Use `apex` or `riptide` as the game ID. [hosts.js](hosts.js) lists the production and local origins. The older `racing` and `shooter` aliases also work.
+Call `initGame` before reading settings. It returns `null` outside the configured game origins, so standalone builds can use their own settings and room logic. Use `apex`, `riptide` or `castaway` as the game ID. Castaway supports six seats. Its only trusted origin is `http://127.0.0.1:5195`, with the local lobby on port 5189. Elsewhere `openGame('castaway')` opens standalone with local storage and settings. The server and host must register a production origin before a public launch. [hosts.js](hosts.js) lists the production and local origins. The older `racing` and `shooter` aliases also work.
 
 The game supplies the room functions in this example. Have each function return the current seat token and the host's confirmed room code when applicable.
 

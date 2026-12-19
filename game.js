@@ -6,13 +6,13 @@ import { gameOrigins, localOrigins } from './hosts.js'
 export const Hoprift = {init:initGame}
 
 export {createCreatorGame,createPreviewGame} from './creator.js'
-export {createRegistry,sdkVersion} from './runtime.js'
-import {createRegistry,runtime} from './runtime.js'
+export {createRegistry,sdkVersion,roomCapacity,roomLimits} from './runtime.js'
+import {createRegistry,runtime,roomCapacity,roomLimits} from './runtime.js'
 
 const trusted=['storage','settings','player','progress','social','cloud']
 const games=createRegistry()
-for(const [id,maxPlayers] of Object.entries({apex:6,riptide:4})){
-    games.register({id,maxPlayers,version:'1',permissions:trusted})
+for(const [id,maxPlayers] of Object.entries(roomLimits)){
+    games.register({id,maxPlayers,playerMode:'multiplayer',version:'1',permissions:trusted})
 }
 export function standaloneGame(game){
     const entry=games.get(game)
@@ -33,8 +33,8 @@ export async function openGame(id){
     const party={
         get match(){return current},
         mount({busy,leave,enter,...handlers}){
-            const bridge=sdk.mount?sdk:globalThis.hopriftGame
-            bridge?.mount({
+            if(!sdk.supports('multiplayer'))return
+            sdk.mount({
                 ...handlers,
                 enter(match){
                     if(current||busy())leave()
@@ -80,12 +80,15 @@ export async function openGame(id){
 export async function initGame(options) {
     if(typeof options==='string')options={game:options==='racing'?'apex':options==='shooter'?'riptide':options}
     let {game,origin=gameOrigins[game],localOrigin=localOrigins[game],lobby='https://hoprift.ahsmus.com',localLobby='http://127.0.0.1:5189'}=options
-    const local=location.origin===localOrigin
-    if(!local && location.origin!==origin) return null
+    const local=!!localOrigin && location.origin===localOrigin
+    if(!local && (!origin || location.origin!==origin)) return null
     const manifest=options.manifest?createRegistry().register(options.manifest):
-        games.get(game)??createRegistry().register({id:game,maxPlayers:1,version:'1',permissions:trusted})
-    if(manifest.id!==game||trusted.some(p=>!manifest.permissions.includes(p)))
+        games.get(game)
+    if(!manifest||manifest.id!==game||trusted.some(p=>!manifest.permissions.includes(p)))
         throw Error('Trusted game registration required')
+    const capacity=roomCapacity(game,manifest)
+    if(manifest.playerMode==='multiplayer' && (!capacity || location.origin!==(local?localOrigins[game]:gameOrigins[game])))
+        throw Error('Unsupported multiplayer runtime or capacity')
     if(local) lobby=localLobby
     const boot=local ? globalThis.hopriftBoot : undefined
     function warning(message){
@@ -136,8 +139,13 @@ export async function initGame(options) {
     let mounted=false
     const storage=globalThis.hopriftStorage??localStorage
     const active=local&&!boot?Object.freeze({...manifest,permissions:Object.freeze(manifest.permissions.filter(p=>p!=='cloud'))}):manifest
+    const base=runtime(active,storage)
+    const validSize=size=>Number.isSafeInteger(size)&&size>0&&size<=capacity
     const sdk={
-        ...runtime(active,storage),game,lobby,storage,
+        ...base,game,lobby,storage,
+        supports(feature){
+            return feature==='multiplayer'?capacity>0:base.supports(feature)
+        },
         get settings(){return settingsFor(this.storage,game)},
         progress:()=>progress(),
         async returnToLobby(){
@@ -148,7 +156,7 @@ export async function initGame(options) {
             const key=event==='join'?'enter':event
             if(!['enter','leave','resize','socialReady'].includes(key))throw Error('Unknown game event')
             adapter[key]=handler
-            if(adapter.enter && adapter.leave)this.mount(adapter)
+            if((adapter.enter && adapter.leave)||(!capacity && adapter.socialReady))this.mount(adapter)
             return this
         },
         mount(handlers){
@@ -157,7 +165,18 @@ export async function initGame(options) {
             mounted=true
             const script=document.createElement('script')
             script.src=lobby+'/hoprift-social.js'
-            script.onload=()=>window.HopriftSocial.mount(game,adapter)
+            script.onload=()=>{
+                const handlers={
+                    socialReady:open=>adapter.socialReady?.(open),
+                    leave:()=>{if(capacity)adapter.leave?.()},
+                    enter(match){
+                        if(!validSize(match?.size))return match?.failed?.()
+                        return adapter.enter(match)
+                    },
+                    resize(size){if(validSize(size))adapter.resize?.(size)}
+                }
+                window.HopriftSocial.mount(game,handlers,{playerMode:active.playerMode,maxPlayers:active.maxPlayers})
+            }
             script.onerror=()=>{script.remove();mounted=false;setTimeout(()=>this.mount(adapter),5000)}
             document.head.append(script)
         }

@@ -1,5 +1,5 @@
 // Trusted Hoprift UI only. Never hand a platform bearer token to user games.
-export type GameId = 'apex' | 'riptide'
+export type GameId = 'apex' | 'riptide' | 'castaway'
 export type Stats = { played: number; wins: number; best: number | null }
 export type Progress = {
     settings?: Record<string, string | boolean | number>

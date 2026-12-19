@@ -196,12 +196,15 @@ test('short IDs use the configured origin and mount once when both handlers exis
     let adapter
     globalThis.window={HopriftSocial:{mount:(game,handlers)=>{assert.equal(game,'apex');adapter=handlers}}}
     const sdk=await Hoprift.init('racing')
-    const join=()=>{}
+    let joined=0
+    const join=()=>joined++
     sdk.on('join',join)
     assert.equal(scripts.length,0)
     sdk.on('leave',()=>{}).on('resize',()=>{})
     assert.equal(scripts.length,1)
     assert.equal(scripts[0].src,'http://127.0.0.1:5189/hoprift-social.js')
     scripts[0].onload()
-    assert.equal(adapter.enter,join)
+    adapter.enter({size:7})
+    adapter.enter({size:2})
+    assert.equal(joined,1)
 })

@@ -3,14 +3,18 @@ import {createRegistry,runtime} from './runtime.js'
 
 const allowed=['player','progress','storage','settings']
 
-export function createPreviewGame({projectId}){
-    return createCreatorGame({
-        id:projectId,version:'preview',maxPlayers:1,permissions:allowed
-    })
+export function createPreviewGame({projectId,playerMode='singleplayer'}){
+    if(!['singleplayer','multiplayer'].includes(playerMode))throw TypeError('Invalid playerMode')
+    return localGame({
+        id:projectId,version:'preview',playerMode:'singleplayer',maxPlayers:1,permissions:allowed
+    },playerMode)
 }
 
 // The trusted player grants a subset. Project data cannot opt into account APIs.
 export function createCreatorGame(entry){
+    return localGame(entry,'singleplayer')
+}
+function localGame(entry,playerMode){
     const manifest=createRegistry().register(entry)
     const {id:projectId,permissions}=manifest
     if(permissions.some(p=>!allowed.includes(p))||manifest.maxPlayers!==1)
@@ -40,7 +44,7 @@ export function createCreatorGame(entry){
         state:Object.fromEntries(active()),revision,
         inventory:[],achievements:[],stats:{played:0,wins:0,best:null}
     })
-    return Object.freeze({...api,game:projectId,dispose(){
+    return Object.freeze({...api,playerMode,game:projectId,dispose(){
         items=null
         api.lifecycle.clear()
     }})

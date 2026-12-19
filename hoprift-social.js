@@ -1,7 +1,13 @@
 // A game supplies only its room adapter. Hoprift owns the UI, identity and API.
 ;(() => {
     const origin = new URL(document.currentScript.src).origin
-    function mount(game, adapter) {
+    function mount(game, adapter, options = window.hopriftGame?.manifest) {
+        const local=['http://127.0.0.1:5189','http://localhost:5189'].includes(origin)
+        const limit=id=>id==='apex'?6:id==='riptide'?4:id==='castaway' && local?6:0
+        const capacity=limit(game)
+        const multiplayer=capacity>0 && (options===undefined ||
+            (options?.playerMode===undefined || options.playerMode==='multiplayer') && options?.maxPlayers===capacity)
+        const validSize=(id,size)=>Number.isSafeInteger(size) && size>0 && size<=limit(id)
         if (document.getElementById('hoprift-social')) return
         const frame = document.createElement('iframe')
         frame.id = 'hoprift-social'
@@ -74,7 +80,8 @@
             adapter.leave()
             location.assign(url)
         }
-        frame.onload = () => post({type:'init',game})
+        frame.onload = () => post({type:'init',game,
+            playerMode:multiplayer?'multiplayer':'singleplayer',maxPlayers:multiplayer?capacity:1})
         window.addEventListener('message', e => {
             if (e.source !== frame.contentWindow || e.origin !== origin || e.data?.channel !== 'hoprift') return
             const m = e.data
@@ -86,19 +93,20 @@
                     adapter.socialReady?.(() => { if (!playing) post({type:'open'}) })
                 }
             }
-            if (m.type === 'lobby') void navigate(origin+'/#games')
-            if (m.type === 'switch' && ['apex','riptide'].includes(m.game))
-                void navigate(origin + '/?play=' + m.game,m.launch)
-            if (m.type === 'retry' && !active && last===m.launch) last=null
             if (m.type === 'profile' && window.hopriftGame)
                 window.hopriftGame.player=Object.freeze({name:m.name,avatar:m.avatar})
+            if (m.type === 'lobby' && (multiplayer || m.manual===true)) void navigate(origin+'/#games')
+            if (!multiplayer) return
+            if (m.type === 'switch' && validSize(m.game,m.size) && m.launch)
+                void navigate(origin + '/?play=' + m.game,m.launch)
+            if (m.type === 'retry' && !active && last===m.launch) last=null
             if (m.type === 'leave') {
                 last = null
                 if (!active) return
                 active = null
                 adapter.leave()
             }
-            if (m.type !== 'match' || m.game !== game) return
+            if (m.type !== 'match' || m.game !== game || !m.launch || !validSize(game,m.size)) return
             if (last === m.launch) {
                 if (active && active.size !== m.size) {
                     active.size = m.size

@@ -55,13 +55,33 @@ export function FriendSearch({api, friends, invite}: {
     </section>
 }
 
+const themeKey = 'hoprift.social.theme'
 type Embed = {game:GameId; origin:string; playerMode?:PlayerMode; maxPlayers?:number}
 export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)=>void; api: Api; code: string; embedded?:Embed}) {
     const dialog = useRef<HTMLDialogElement>(null)
     const content = useRef<HTMLDivElement>(null)
     const [tab, setTab] = useState<'friends' | 'party'>('friends')
     const [link, setLink] = useState(group)
-    const [open, setOpen] = useState(!!group)
+    const [dark, setDark] = useState(() => {
+        try { return localStorage.getItem(themeKey) === 'dark' } catch { return false }
+    })
+    const theme = dark ? 'dark' : 'light'
+    const themeLabel = dark ? 'Switch to light mode' : 'Switch to dark mode'
+    function toggleTheme() {
+        setDark(!dark)
+        try { localStorage.setItem(themeKey, dark ? 'light' : 'dark') } catch { /* Storage may be blocked in games. */ }
+    }
+    useEffect(() => {
+        const sync = (event:StorageEvent) => {
+            if (event.key === themeKey) setDark(event.newValue === 'dark')
+        }
+        window.addEventListener('storage',sync)
+        return () => window.removeEventListener('storage',sync)
+    },[])
+    const [panel, setPanel] = useState<'open'|'closing'|'closed'>(group ? 'open' : 'closed')
+    const open = panel !== 'closed'
+    const closePanel = () => setPanel(state => state === 'open' ? 'closing' : state)
+    const togglePanel = () => setPanel(state => state === 'open' ? 'closing' : 'open')
     const [data, setData] = useState<Snapshot>()
     const [friends, setFriends] = useState<Friend[]>([])
     const [error, setError] = useState('')
@@ -141,8 +161,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         const key = (e:KeyboardEvent) => {
             if (e.code !== 'F4' || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
             e.preventDefault()
-            if (open) dialog.current?.close()
-            else setOpen(true)
+            togglePanel()
         }
         window.addEventListener('keydown',key)
         return () => window.removeEventListener('keydown',key)
@@ -151,8 +170,8 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         if (!embedded) return
         const receive = async (e:MessageEvent) => {
             if (e.source !== parent || e.origin !== embedded.origin || e.data?.channel !== 'hoprift') return
-            if (e.data.type === 'close') { dialog.current?.close(); setOpen(false) }
-            if (e.data.type === 'open') setOpen(true)
+            if (e.data.type === 'close') closePanel()
+            if (e.data.type === 'open') setPanel('open')
             if (e.data.type === 'blocked') {
                 if(!e.data.launch)seenLobby.current=false
                 else if(navigation.current===e.data.launch){
@@ -161,10 +180,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                 }
                 return
             }
-            if (e.data.type === 'toggle') {
-                if (open) dialog.current?.close()
-                else setOpen(true)
-            }
+            if (e.data.type === 'toggle') togglePanel()
             if (!party?.launch || e.data.launch !== party.launch || game !== embedded.game) return
             if (e.data.type === 'ended') setEnded(party.launch)
             if (e.data.type === 'joined' || e.data.type === 'join_failed') {
@@ -214,8 +230,20 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         }
     },[data,ended,embedded,allowParty])
     useEffect(() => {
-        if (open && !dialog.current?.open) dialog.current?.showModal()
-    }, [open])
+        const element = dialog.current
+        if (!element) return
+        if (panel === 'open' && !element.open) element.showModal()
+        if (panel !== 'closing') return
+        // Keep the game iframe expanded until the slide finishes, including reduced motion.
+        let cancelled = false
+        Promise.allSettled(element.getAnimations().map(animation => animation.finished)).then(() => {
+            if (!cancelled) {
+                element.close()
+                setPanel('closed')
+            }
+        })
+        return () => { cancelled = true }
+    }, [panel])
     async function refresh(withFriends: boolean) {
         const request = ++version.current
         try {
@@ -277,7 +305,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         window.dispatchEvent(new Event('friends-changed'))
     }
     return <>
-        {createPortal(<button className={embedded ? 'social-trigger' : 'social-trigger social-floating'} aria-haspopup="dialog" aria-label={party ? 'Social, party of ' + party.members.length : 'Social'} onClick={() => setOpen(true)}>
+        {createPortal(<button data-theme={theme} className={embedded ? 'social-trigger' : 'social-trigger social-floating'} aria-haspopup="dialog" aria-label={party ? 'Social, party of ' + party.members.length : 'Social'} onClick={() => setPanel('open')}>
             {party ? <span className="party-stack" aria-hidden="true">
                 {party.members.map(m => <PlayerAvatar key={m.code} code={m.code}/>)}
                 <strong>{party.members.length}</strong>
@@ -286,8 +314,18 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             </svg>}<span className="social-label">Social</span>
             {!!invites.length && <b role="status" title="Party invitations">{invites.length}</b>}
         </button>,embedded ? document.getElementById('account')! : document.body)}
-        {createPortal(<dialog className="social-panel" aria-label="Social" ref={dialog} onClose={() => setOpen(false)}>
-            <div className="social-row"><h2>Social</h2><button aria-label="Close social" onClick={() => dialog.current?.close()}>×</button></div>
+        {createPortal(<dialog className="social-panel" data-theme={theme} data-state={panel} aria-label="Social" ref={dialog}
+            onCancel={event => { event.preventDefault(); closePanel() }}>
+            <div className="social-row">
+                <h2>Social</h2>
+                <button className="social-theme" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {dark ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>
+                            : <path d="M21 13A9 9 0 0 1 11 3a7.5 7.5 0 0 0 10 10Z"/>}
+                    </svg>
+                </button>
+                <button aria-label="Close social" onClick={closePanel}>×</button>
+            </div>
             <div className="social-tabs" role="tablist" aria-label="Social" onKeyDown={e => {
                 if (!party || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return
                 e.preventDefault()

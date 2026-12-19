@@ -59,6 +59,34 @@
 .social-panel .social-row select { flex:0 0 102px; padding:7px }
 .group-card > button { margin:4px 4px 4px 0 }
 .social-trigger:has(b) { background:#ffdc39 }
+.social-panel .social-theme { width:36px; height:36px; padding:0 }
+.social-panel[data-theme=dark] {
+    color-scheme:dark; color:#fff9eb; background:#1b1924; border-color:#494459
+}
+.social-panel[data-theme=dark]::backdrop { background:#09081099 }
+.social-panel[data-theme=dark] .group-card { background:#34294b; border-color:#756195; box-shadow:3px 3px #100e17 }
+.social-panel[data-theme=dark] [role=alert] { color:#ff99aa }
+.social-panel[data-theme=dark] :is(input,select) { background:#15141e; color:#fff9eb; border-color:#716b82 }
+.social-panel[data-theme=dark] input::placeholder { color:#bdb7cc }
+.social-panel[data-theme=dark] button:where(:not([role=tab],.social-exit)),
+.social-trigger[data-theme=dark] { background:#302d40; color:#fff9eb; border-color:#756f87 }
+.social-trigger[data-theme=dark]:has(b) { border-color:#ffdc39 }
+.social-trigger[data-theme=dark]:hover { background:#433c57; border-color:#c8afff }
+.social-trigger[data-theme=dark] b,
+.social-panel[data-theme=dark] button:not(.social-exit):enabled:hover { background:#ffdc39; color:#161519 }
+.social-panel[data-theme=dark] [role=tab]:is([aria-selected=false],:only-child) { color:inherit }
+.social-panel[data-theme=dark] .social-theme { color:#ffdc39 }
+.social-panel[data-theme=dark] :focus-visible { outline:2px solid #c8afff; outline-offset:2px }
+@media (prefers-reduced-motion:no-preference) {
+    .social-panel[open] { transition:transform 220ms cubic-bezier(.2,.8,.25,1) }
+    .social-panel[open]::backdrop { transition:opacity 180ms ease }
+    .social-panel[data-state=closing] { transform:translateX(100%); transition:transform 180ms ease-in }
+    .social-panel[data-state=closing]::backdrop { opacity:0 }
+    @starting-style {
+        .social-panel[open] { transform:translateX(100%) }
+        .social-panel[open]::backdrop { opacity:0 }
+    }
+}
 @media(max-width:1100px) {
     .social-trigger.social-floating .social-label { display:none }
     .social-trigger { padding:8px; min-width:42px }

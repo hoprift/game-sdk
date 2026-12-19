@@ -1,57 +1,74 @@
+![Hoprift Game SDK](docs/images/sdk.svg)
+
 # Hoprift Game SDK
 
-Das private SDK enthält die gemeinsame React-Oberfläche für Freunde und Partys, die Browser-Anbindung der Spiele und den serverseitigen Proxy für Spielstände. Der SDK-Code liegt hier. Die drei Projekte bauen ihre versionierten Kopien ohne Zugang zum privaten Repository.
+The SDK connects Apex Rush and Riptide to Hoprift parties and cloud saves. Studio uses a smaller, in-memory preview API so creators can test rounds without a platform account.
 
-Ein Push ins SDK aktualisiert die Website und Spiele nicht automatisch. Für Änderungen am Social-Menü genügt der Host-Export mit anschließendem Push auf `main` in `hoprift/platform`. Nach dem Deployment laden beide Spiele das Menü beim nächsten Seitenaufruf von der Plattform. Änderungen an `game.js`, `server.js` oder `storage.js` müssen separat in die betroffenen Spiele exportiert und dort veröffentlicht werden.
+[Export the SDK](#export-the-sdk) · [Studio previews](#studio-previews) · [Multiplayer](#multiplayer) · [Cloud saves](#cloud-saves)
 
-## Lokale Integration
+## Export the SDK
 
-Mit Node.js 24 oder neuer im SDK-Ordner ausführen.
+Use Node.js 24 or later. Run the tests from this repository, then export to the checkouts you want to update. Adjust the paths to match your local folders.
 
 ```sh
 npm test
 node export.mjs ../hoprift host
 node export.mjs ../racing game
 node export.mjs ../shooter game
+node export.mjs ../Studio game
 ```
 
-Der Export aktualisiert vendor/hoprift-sdk im Zielprojekt und beim Host zusätzlich public/hoprift-social.js. Bei einer neuen Version die Versionsnummer in package.json erhöhen und die Exporte mit den Projekten versionieren. Die Browser-Tests liegen beim Host in social.test.mjs und party-games.test.mjs.
+[The exporter](export.mjs) overwrites the selected files in each target's `vendor/hoprift-sdk/` and writes a `VERSION` file. Consumers build from those copies without needing access to this private repository.
 
-## Studio-Vorschau
+| Target | Contents | When to deploy |
+| --- | --- | --- |
+| `host` | React social panel, avatars, styles, shared types and origins, plus `public/hoprift-social.js` | Deploy the platform to update the shared menu. Games load it on their next page visit. |
+| `game` | Browser and preview APIs, TypeScript declarations, storage, server proxy, shared types and origins | Rebuild each affected game or Studio after exporting. |
 
-Für den Player im SDK-Ordner `node export.mjs ../Studio game` ausführen. Der Export enthält die Typen. Pro geöffneter Vorschau einmal synchron eine Instanz erzeugen.
+For a release, bump the version in [package.json](package.json) and commit the regenerated files with each consumer. Pushing SDK changes alone leaves deployed copies unchanged. The platform supplies React and React DOM 18 or later. Its `social.test.mjs` and `party-games.test.mjs` cover browser integration. Run `node party-games.test.mjs --switch` there with the local stack running to check game switching.
+
+## Studio previews
+
+Create one instance per open preview. Keep it across rounds and dispose of it when the preview closes or the project changes.
 
 ```ts
-import {createPreviewGame} from './vendor/hoprift-sdk/game.js'
+import { createPreviewGame } from './vendor/hoprift-sdk/game.js'
 
-const preview = createPreviewGame({projectId: project.id})
+const preview = createPreviewGame({ projectId: 'switchback' })
 function startRound() {
     const round = Number(preview.storage.getItem('round')) + 1
     preview.storage.setItem('round', String(round))
     return preview.progress()
 }
+
 await startRound()
-const snapshot = await startRound() // snapshot.state.round === '2'
-preview.dispose() // beim Schließen oder vor dem Projektwechsel
+const snapshot = await startRound()
+console.log(snapshot.state.round) // '2'
+preview.dispose()
 ```
 
-`PreviewGame.game` enthält die Projekt-ID. Jede Instanz besitzt ein festes Testprofil (`player`) und eigenen flüchtigen Speicher, auch bei gleicher ID. `progress()` liefert eine unabhängige Kopie mit leeren Inventar- und Erfolgslisten und neutraler Statistik. Jede Wertänderung erhöht die lokale Revision. Nach `dispose()` werfen Speicherzugriffe einen Fehler und `progress()` liefert ein abgelehntes Promise. Mehrfaches Verwerfen ist erlaubt. Für das nächste Projekt eine neue Instanz erstellen.
+Each instance has its own string store, even for the same project ID. The ID is available as `preview.game`. The player is always `Preview`. Each changed value increments the revision. Snapshots include a copy of the state, empty inventory and achievement lists, and zeroed play and win counts.
 
-Die Vorschau bietet keine Session-Tickets, Lobby, Social-Einbettung, Cloud-Synchronisierung oder Ergebnismeldung. Sie greift auf keinen Browser-Speicher zu. Diese Isolation betrifft das SDK selbst und ist keine Sandbox für fremden Spielcode. Für veröffentlichte Projekte sind Registrierung, Spielidentität und vertrauenswürdige Ergebnisübermittlung mit der Plattform-API noch zu klären.
+Disposal is safe to repeat. Subsequent storage access throws and `progress()` rejects. The preview uses no browser storage, session tickets, party UI, cloud sync or result reporting. It does not isolate arbitrary game code.
 
-## Ein Spiel einbinden
+## Multiplayer
 
-Vor dem Einlesen der Spieleinstellungen initGame aufrufen. Außerhalb der konfigurierten Spielhosts gibt die Funktion null zurück, damit unabhängige und Offline-Builds spielbar bleiben.
+Call `initGame` before reading settings. It returns `null` outside the configured game origins, so standalone builds can use their own settings and room logic. Use `apex` or `riptide` as the game ID. [hosts.js](hosts.js) lists the production and local origins. The older `racing` and `shooter` aliases also work.
+
+The game supplies the room functions in this example. Have each function return the current seat token and the host's confirmed room code when applicable.
 
 ```js
-import {initGame} from './vendor/hoprift-sdk/game.js'
+import { initGame } from './vendor/hoprift-sdk/game.js'
 
 const sdk = await initGame('apex')
 sdk?.on('leave', disconnectRoom)
 sdk?.on('resize', chooseCapacity)
 sdk?.on('join', async match => {
-    if (match.host) match.ready(await createRoom(match.name, match.size))
-    else {
+    if (match.host) {
+        const seat = await createRoom(match.name, match.size)
+        match.ready(seat.room)
+        match.joined(seat.token)
+    } else {
         const seat = match.resumeToken
             ? await resumeRoom(match.room, match.resumeToken)
             : await joinRoom(match.name, match.room)
@@ -61,21 +78,18 @@ sdk?.on('join', async match => {
 })
 ```
 
-Auch `Hoprift.init('racing')` und `Hoprift.init('shooter')` funktionieren. Die Spiel-IDs heißen `apex` und `riptide`. Die Hostnamen stehen in `hosts.js`. Die Konfiguration per Objekt und `mount(adapter)` bleiben verfügbar. Bei `on` startet das Menü, sobald Join und Leave registriert sind. Pro Ereignis gilt der zuletzt registrierte Handler. Die TypeScript-Typen liegen in `game.d.ts`.
+Registering both `join` and `leave` mounts the social menu. The most recent handler for each event wins. See [game.d.ts](game.d.ts) for the object configuration, `Hoprift.init`, `mount(adapter)` and the optional `socialReady` callback.
 
-Kern und der Spielclient übernehmen die Wiederverbindung mit dem reservierten Platz. Erst bei endgültigem Fehlschlag ruft der Adapter `match.failed()` auf. Ein abgelehntes Join-Promise hat denselben Effekt. Die Party sieht den Fehler bis zum erfolgreichen Beitritt oder nächsten Start. Bei bekanntem Raum versucht das Menü den Beitritt einmal erneut, danach manuell über „Rejoin room“. Ein freiwilliger Ausstieg über `match.end()` löst keinen automatischen Versuch aus.
+- **Hosting.** Publish a confirmed room once with `match.ready(room)`. Apex includes the private room key after a colon. The party leader controls shared launches and returns to the lobby. The game server controls match hosting and readiness.
+- **Reloading.** Even the leader joins an already published room. All clients should pass the latest game-server seat token to `match.joined(token)`. On page exit, the bridge saves it in tab storage for one use on the same launch within 20 seconds. The game server validates it. Never pass Hoprift credentials here.
+- **Leaving and retrying.** Let the game client finish reconnecting before calling `match.failed()`. A rejected join has the same effect. For a known room the menu retries once, then offers **Rejoin room**. Call `match.end()` for a voluntary exit.
 
-Nach einem Reload tritt auch der Leiter einem veröffentlichten Raum bei. Für den reservierten Platz melden alle Clients inklusive Host mit `match.joined(token)` den jeweils aktuellen Wiederverbindungsschlüssel des Spielservers. Erst beim Verlassen der Seite legt das SDK ihn im Tab-Speicher ab. Der nächste Beitritt liest ihn einmalig für denselben Start innerhalb von 20 Sekunden. Der Server prüft den Schlüssel. Hoprift-Zugangsdaten gehören nie in diesen Aufruf.
+The platform hosts `social.html` and validates the parent window and game origin. Open the panel with **Social** or **F4** when available. Once the profile arrives, `sdk.player` exposes the display name and avatar. A new game needs a registered ID, allowed origin, room validation and capacity limit on the platform.
 
-Für Version 1.1 zuerst die Hoprift-API mit Migration `0006_party_join.sql` aktualisieren, anschließend Host und beide Spiele. Der Leiter kann im Spiel direkt wechseln. Die API prüft die Kapazität und startet das neue Spiel in derselben Transaktion. Lokal prüft `node party-games.test.mjs --switch` im Host-Projekt den Ablauf bei laufender Plattform.
+## Cloud saves
 
-Die Funktionen im Adapter implementiert das Spiel. Der Host meldet den bestätigten Raumcode genau einmal. Racing übergibt zusätzlich den privaten Schlüssel, getrennt durch einen Doppelpunkt. Der Gruppenleiter steuert gemeinsame Starts und die Rückkehr zur Lobby. Der aktuelle Spielserver behält die Kontrolle über seinen Match-Host und die Bereitschaft. Ein Leaderwechsel betrifft die Plattformgruppe.
+Use `sdk.storage.getItem` and `setItem` for string values. The cloud store accepts keys beginning with `apex-` or `riptide.` for the corresponding game. Other writes are ignored. Use `await sdk.progress()` to fetch state, stats, inventory and achievements.
 
-## Daten und Berechtigungen
+[storage.js](storage.js) reapplies pending edits over the latest server state on a revision conflict. Once the account is known, it journals pending changes by game and account in local storage and retries after reload or reconnection. Until then, or when storage is blocked, keep the tab open. `sdk.returnToLobby()` waits for a successful flush before navigating.
 
-- Das Menü läuft auf der Hoprift-Domain in social.html. embed.tsx prüft das Elternfenster und die Spielherkunft. Das Spiel erhält über sdk.player Anzeigename und Avatar nach dem Laden des Menüs. Zugangstoken bleiben bei Hoprift.
-- sdk.storage.getItem und setItem speichern Zeichenketten mit Spielpräfix. Für Apex gilt apex-, für Riptide riptide. mit Punkt. Bei Versionskonflikten werden ausstehende Änderungen auf die neueste Serverversion angewendet. sdk.progress() lädt Spielstand, Statistik, Inventar und Erfolge. sdk.returnToLobby() wartet auf ausstehende Speicherungen.
-- Die authentifizierte Middleware ruft progress aus server.js für /hoprift/progress auf. Lokal übergibt die Plattform den Startspielstand und die Tab-Kennung. Nach dem ersten erfolgreichen Abruf speichert das SDK offene Änderungen pro Spiel und Konto im lokalen Browserspeicher. Bei Rückkehr des Netzes und nach erneutem Laden werden sie mit dem Server abgeglichen. Bis das Konto bekannt ist oder bei gesperrtem Browserspeicher bleiben Änderungen nur im offenen Tab. Navigation wartet auf die Synchronisierung.
-- Spielserver melden Ergebnisse und Erfolge direkt an die interne Hoprift-API. Das Browser-SDK hat keinen Schreibzugriff auf Ranglisten oder Siege.
-- Der Hoprift-Host benötigt React, React DOM, die aktuelle Social-API, die Domainfreigaben für die Einbettung und die Spielkonfiguration. Neue Spiele benötigen eine registrierte ID, zulässige Herkunft, Raumvalidierung und Kapazitätsgrenze in der Plattform.
-- F4 oder Social öffnet das Menü. Ein Ausschluss gilt bis zur Auflösung der Party. Eine zusätzliche Blockierung trennt die Freundschaft und verhindert weitere gemeinsame Partys bis zur Freigabe.
+Call `progress(request, endpoint, key, session)` from [server.js](server.js) in the game's authenticated middleware at `/hoprift/progress`. Keep the platform key on the server. Locally, the platform can provide initial progress and a tab nonce through `hopriftBoot`. Game servers submit results and achievements directly to the internal API. The browser SDK cannot write leaderboard entries or wins.

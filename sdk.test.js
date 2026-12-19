@@ -2,6 +2,74 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cloudStorage} from './storage.js'
 import {progress} from './server.js'
+import {createPreviewGame} from './game.js'
+
+function isolatePreview(t){
+    const accesses=[]
+    for(const key of ['fetch','XMLHttpRequest','WebSocket','navigator','localStorage','sessionStorage',
+        'indexedDB','caches','document','location','hopriftStorage','hopriftBoot','hopriftGame','HopriftSocial']){
+        const original=Object.getOwnPropertyDescriptor(globalThis,key)
+        function forbidden(){
+            accesses.push(key)
+            assert.fail('Unexpected preview access to '+key)
+        }
+        Object.defineProperty(globalThis,key,{configurable:true,get:forbidden,set:forbidden})
+        t.after(()=>{
+            if(original)Object.defineProperty(globalThis,key,original)
+            else delete globalThis[key]
+        })
+    }
+    // Also catch accesses swallowed by a fallback.
+    t.after(()=>assert.deepEqual(accesses,[]))
+}
+
+test('parallel previews of the same project have private profiles, saves and snapshots',async t=>{
+    isolatePreview(t)
+    const a=createPreviewGame({projectId:'apex'})
+    const b=createPreviewGame({projectId:'apex'})
+    assert.notEqual(a.player,b.player)
+    assert.ok(Object.isFrozen(a.player))
+    for(const key of ['mount','on','returnToLobby','launch','submitResult'])assert.equal(key in a,false)
+    a.storage.setItem('score','12')
+    a.storage.setItem('score','12')
+    assert.equal(b.storage.getItem('score'),null)
+    b.storage.setItem('score','4')
+    const [first,second]=await Promise.all([a.progress(),b.progress()])
+    assert.equal(first.revision,1)
+    assert.deepEqual(second.state,{score:'4'})
+    first.state.score='0'
+    first.inventory.push('item')
+    first.stats.played++
+    assert.deepEqual(await a.progress(),{
+        state:{score:'12'},revision:1,inventory:[],achievements:[],stats:{played:0,wins:0,best:null}
+    })
+    a.dispose()
+    assert.equal(b.storage.getItem('score'),'4')
+    b.dispose()
+})
+
+test('rounds reuse storage, switching projects retires even retained handles',async t=>{
+    isolatePreview(t)
+    for(const projectId of ['', ' ', undefined, 1])assert.throws(()=>createPreviewGame({projectId}),TypeError)
+    const preview=createPreviewGame({projectId:'legacy-42'})
+    const {storage,progress}=preview
+    function startRound(){
+        storage.setItem('round',String(Number(storage.getItem('round'))+1))
+    }
+    startRound()
+    startRound()
+    assert.deepEqual(await progress().then(p=>p.state),{round:'2'})
+    preview.dispose()
+    preview.dispose()
+    const next=createPreviewGame({projectId:'other'})
+    assert.equal(next.game,'other')
+    assert.throws(()=>storage.getItem('round'),/disposed/)
+    assert.throws(()=>storage.setItem('round','3'),/disposed/)
+    await assert.rejects(progress(),/disposed/)
+    assert.equal(next.storage.getItem('round'),null)
+    assert.equal((await next.progress()).revision,0)
+    next.dispose()
+})
 
 test('revision conflicts retain remote data and replay only edited keys', async()=>{
     const writes=[]

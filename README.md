@@ -17,6 +17,28 @@ node export.mjs ../shooter game
 
 Der Export aktualisiert vendor/hoprift-sdk im Zielprojekt und beim Host zusätzlich public/hoprift-social.js. Bei einer neuen Version die Versionsnummer in package.json erhöhen und die Exporte mit den Projekten versionieren. Die Browser-Tests liegen beim Host in social.test.mjs und party-games.test.mjs.
 
+## Studio-Vorschau
+
+Für den Player im SDK-Ordner `node export.mjs ../Studio game` ausführen. Der Export enthält die Typen. Pro geöffneter Vorschau einmal synchron eine Instanz erzeugen.
+
+```ts
+import {createPreviewGame} from './vendor/hoprift-sdk/game.js'
+
+const preview = createPreviewGame({projectId: project.id})
+function startRound() {
+    const round = Number(preview.storage.getItem('round')) + 1
+    preview.storage.setItem('round', String(round))
+    return preview.progress()
+}
+await startRound()
+const snapshot = await startRound() // snapshot.state.round === '2'
+preview.dispose() // beim Schließen oder vor dem Projektwechsel
+```
+
+`PreviewGame.game` enthält die Projekt-ID. Jede Instanz besitzt ein festes Testprofil (`player`) und eigenen flüchtigen Speicher, auch bei gleicher ID. `progress()` liefert eine unabhängige Kopie mit leeren Inventar- und Erfolgslisten und neutraler Statistik. Jede Wertänderung erhöht die lokale Revision. Nach `dispose()` werfen Speicherzugriffe einen Fehler und `progress()` liefert ein abgelehntes Promise. Mehrfaches Verwerfen ist erlaubt. Für das nächste Projekt eine neue Instanz erstellen.
+
+Die Vorschau bietet keine Session-Tickets, Lobby, Social-Einbettung, Cloud-Synchronisierung oder Ergebnismeldung. Sie greift auf keinen Browser-Speicher zu. Diese Isolation betrifft das SDK selbst und ist keine Sandbox für fremden Spielcode. Für veröffentlichte Projekte sind Registrierung, Spielidentität und vertrauenswürdige Ergebnisübermittlung mit der Plattform-API noch zu klären.
+
 ## Ein Spiel einbinden
 
 Vor dem Einlesen der Spieleinstellungen initGame aufrufen. Außerhalb der konfigurierten Spielhosts gibt die Funktion null zurück, damit unabhängige und Offline-Builds spielbar bleiben.

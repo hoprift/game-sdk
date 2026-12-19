@@ -28,6 +28,16 @@ export interface Game {
     mount(adapter: Adapter): void
     on<K extends keyof Events>(event: K, handler: NonNullable<Events[K]>): this
 }
+/** Local only. No lobby, social, session, cloud or result APIs. */
+export interface PreviewGame {
+    readonly game: string
+    readonly player: NonNullable<Game['player']>
+    readonly storage: Pick<Storage,'getItem'|'setItem'>
+    progress(): Promise<Progress>
+    /** Reuse the instance across rounds. Disposal permanently invalidates storage and progress. */
+    dispose(): void
+}
+export function createPreviewGame(options: {projectId: string}): PreviewGame
 export function initGame(options: GameId | 'racing' | 'shooter' | {
     game: string
     origin?: string

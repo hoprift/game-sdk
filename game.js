@@ -77,6 +77,48 @@ export async function openGame(id){
     })
 }
 
+function traceHeaders(){
+    if(!globalThis.crypto?.randomUUID)return {}
+    const id=()=>crypto.randomUUID().replaceAll('-','')
+    return {traceparent:'00-'+id()+'-'+id().slice(0,16)+'-01'}
+}
+
+function sampleFrames(nonce){
+    if(typeof requestAnimationFrame!=='function')return
+    let frame
+    async function report(fps){
+        try{
+            await fetch('/hoprift/metrics',{
+                method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000),
+                headers:{...traceHeaders(),'X-Hoprift-SDK':'1',...(nonce && {'X-Hoprift-Tab':nonce}),'Content-Type':'application/json'},
+                body:JSON.stringify({fps})
+            })
+        }catch{ /* Optional telemetry must never interrupt a game or queue retries. */ }
+    }
+    function sample(){
+        if(document.hidden||frame!==undefined)return
+        let start,frames=0
+        function tick(time){
+            frame=undefined
+            if(document.hidden)return
+            if(start===undefined)start=time
+            else frames++
+            const elapsed=time-start
+            if(elapsed>=2000)void report(Math.round(frames*10000/elapsed)/10)
+            else frame=requestAnimationFrame(tick)
+        }
+        frame=requestAnimationFrame(tick)
+    }
+    document.addEventListener('visibilitychange',()=>{
+        if(document.hidden&&frame!==undefined){
+            cancelAnimationFrame(frame)
+            frame=undefined
+        }
+    })
+    sample()
+    setInterval(sample,30000)
+}
+
 export async function initGame(options) {
     if(typeof options==='string')options={game:options==='racing'?'apex':options==='shooter'?'riptide':options}
     let {game,origin=gameOrigins[game],localOrigin=localOrigins[game],lobby='https://hoprift.ahsmus.com',localLobby='http://127.0.0.1:5189'}=options
@@ -101,25 +143,31 @@ export async function initGame(options) {
         el.textContent=message
         document.body.append(el)
     }
+    let sampling=false
     async function progress(data){
         const res=await fetch('/hoprift/progress',{
             method:data?'PUT':'GET',cache:'no-store',redirect:'error',
-            headers:{'X-Hoprift-SDK':'1','Content-Type':'application/json',...(boot && {'X-Hoprift-Tab':boot.nonce})},
+            headers:{...traceHeaders(),'X-Hoprift-SDK':'1','Content-Type':'application/json',...(boot && {'X-Hoprift-Tab':boot.nonce})},
             body:JSON.stringify(data),signal:AbortSignal.timeout(15000)
         })
         if(res.status===401||res.status===403)location.replace(lobby)
         if(res.status===409&&data)return null
         if(!res.ok)throw Error('Cloud save unavailable. Retrying…')
+        if(!local && !data && !sampling && res.headers.get('X-Hoprift-Frames')==='1'){
+            sampling=true
+            sampleFrames()
+        }
         return res.json()
     }
     if(!local || boot){
+        if(boot?.ops===true&&boot.nonce)sampleFrames(boot.nonce)
         let checking=false
         const check=async()=>{
             if(checking)return
             checking=true
             try{
                 if(boot)return await progress()
-                const r=await fetch('/hoprift/session',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)})
+                const r=await fetch('/hoprift/session',{headers:traceHeaders(),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)})
                 if(r.status===401||r.status===403) location.replace(lobby)
             }catch{ /* Temporary outage. The next check validates the session again. */ }
             finally{checking=false}

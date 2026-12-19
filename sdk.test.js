@@ -208,3 +208,102 @@ test('short IDs use the configured origin and mount once when both handlers exis
     adapter.enter({size:2})
     assert.equal(joined,1)
 })
+
+test('progress forwards only valid W3C version 00 trace parents',async t=>{
+    const mock=t.mock.method(globalThis,'fetch',async()=>Response.json({}))
+    const trace='1234567890abcdef'.repeat(2),span='abcdef0123456789'
+    const valid='00-'+trace+'-'+span+'-00'
+    for(const traceparent of [valid,valid.toUpperCase(),valid.replace(trace,'0'.repeat(32)),
+        valid.replace('-'+span+'-','-'+'0'.repeat(16)+'-'),'ff'+valid.slice(2),valid+', '+valid]){
+        const request=new Request('https://game.example/hoprift/progress',{
+            headers:{'X-Hoprift-SDK':'1',traceparent}
+        })
+        await progress(request,'https://api.example/','key','session')
+        const headers=mock.mock.calls.at(-1).arguments[1].headers
+        assert.equal(headers.traceparent,traceparent===valid?valid:undefined)
+    }
+})
+
+test('only opted-in tabs report visible frame cadence, with fresh request traces',async t=>{
+    const {initGame}=await import('./game.js')
+    const doc=Object.assign(new EventTarget(),{hidden:false})
+    const frames=new Map(),intervals=[],requests=[]
+    let id=0
+    const boot={nonce:'tab',progress:{owner:'private',state:{},revision:1},ops:'true'}
+    const globals={
+        location:{origin:'http://127.0.0.1:5192'},localStorage:memoryDisk(),document:doc,
+        hopriftBoot:boot,hopriftGame:undefined,hopriftStorage:undefined,addEventListener(){},
+        requestAnimationFrame(fn){frames.set(++id,fn);return id},
+        cancelAnimationFrame(key){frames.delete(key)},
+        setInterval(fn,ms){intervals.push({fn,ms})},
+        async fetch(url,options){
+            requests.push({url,...options})
+            if(url==='/hoprift/metrics')throw Error('offline')
+            return Response.json(boot.progress)
+        }
+    }
+    for(const [key,value] of Object.entries(globals)){
+        const original=Object.getOwnPropertyDescriptor(globalThis,key)
+        Object.defineProperty(globalThis,key,{configurable:true,writable:true,value})
+        t.after(()=>{
+            if(original)Object.defineProperty(globalThis,key,original)
+            else delete globalThis[key]
+        })
+    }
+    await initGame('apex')
+    assert.equal(frames.size,0)
+    intervals.length=0
+    boot.ops=true
+    const sdk=await initGame('apex')
+    function tick(time){
+        assert.equal(frames.size,1)
+        const [[key,fn]]=frames
+        frames.delete(key)
+        fn(time)
+    }
+    tick(0)
+    tick(1000)
+    doc.hidden=true
+    doc.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(frames.size,0)
+    for(const timer of intervals)timer.fn()
+    assert.equal(frames.size,0)
+    doc.hidden=false
+    for(const timer of intervals){
+        assert.equal(timer.ms,30000)
+        timer.fn()
+    }
+    for(let i=0;i<=100;i++)tick(60000+i*20)
+    assert.equal(frames.size,0)
+    await sdk.progress()
+    const samples=requests.filter(r=>r.url==='/hoprift/metrics')
+    assert.equal(samples.length,1)
+    const [sample]=samples
+    assert.equal(sample.method,'POST')
+    assert.equal(sample.headers['X-Hoprift-Tab'],'tab')
+    assert.equal(sample.headers['Content-Type'],'application/json')
+    assert.deepEqual(JSON.parse(sample.body),{fps:50})
+    const traces=requests.map(r=>r.headers.traceparent)
+    assert.equal(new Set(traces).size,requests.length)
+    for(const trace of traces)assert.match(trace,/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
+
+    // Production ignores local boot data. Only an authenticated progress response can opt in.
+    location.origin='https://racing.ahsmus.com'
+    intervals.length=0
+    const live=await initGame('apex')
+    assert.equal(frames.size,0)
+    globalThis.fetch=async (url,options)=>{
+        requests.push({url,...options})
+        return Response.json(boot.progress,{headers:{'X-Hoprift-Frames':'1'}})
+    }
+    await live.progress()
+    await live.progress()
+    assert.equal(intervals.length,2) // One session check and one sampler.
+    tick(0)
+    tick(2000)
+    const production=requests.at(-1)
+    assert.equal(production.url,'/hoprift/metrics')
+    assert.equal(production.headers['X-Hoprift-SDK'],'1')
+    assert.equal(production.headers['X-Hoprift-Tab'],undefined)
+    assert.deepEqual(JSON.parse(production.body),{fps:0.5})
+})

@@ -52,7 +52,7 @@
 .social-panel a { text-decoration:underline; font-weight:800 }
 .social-panel .launch-party { display:flex; background:#ffdc39; text-decoration:none; margin:10px 0 }
 .friend-search input,.social-panel :is(input,select) {
-    background:white; border:2px solid #161519; padding:10px; border-radius:12px;
+    background-color:white; border:2px solid #161519; padding:10px; border-radius:12px;
     flex:1; min-width:0; color:#161519; font:inherit; font-size:14px
 }
 .friend-search { margin-block:14px }
@@ -72,7 +72,7 @@
 }
 .social-panel[data-theme=dark] .group-card { background:#34294b; border-color:#756195; box-shadow:3px 3px #100e17 }
 .social-panel[data-theme=dark] [role=alert] { color:#ff99aa }
-.social-panel[data-theme=dark] :is(input,select) { background:#15141e; color:#fff9eb; border-color:#716b82 }
+.social-panel[data-theme=dark] :is(input,select) { background-color:#15141e; color:#fff9eb; border-color:#716b82 }
 .social-panel[data-theme=dark] input::placeholder { color:#bdb7cc }
 .social-panel[data-theme=dark] button:where(:not([role=tab],.social-exit)),
 .social-trigger[data-theme=dark] { background:#302d40; color:#fff9eb; border-color:#756f87 }

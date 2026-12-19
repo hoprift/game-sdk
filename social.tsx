@@ -382,7 +382,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                         {party.members.map(m => <div className="social-row" key={m.code}>
                             <PlayerAvatar code={m.code}/><span>{m.name}{m.code === code && ' (you)'}</span>
                             <span>{m.joinFailed ? 'Join failed' : m.code === party.leader ? 'Leader' : m.online ? 'Online' : 'Offline'}</span>
-                            {leader && m.code !== code && <select aria-label={'Manage '+m.name} value="" onChange={e=>{
+                            {leader && m.code !== code && <select className="hoprift-select" aria-label={'Manage '+m.name} value="" onChange={e=>{
                                 const action=e.target.value
                                 if(action)setControl({id:party.id,action,target:m,label:e.target.selectedOptions[0].text})
                             }}>
@@ -401,7 +401,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                             <button onClick={()=>setControl(undefined)}>Cancel</button>
                         </div>}
                         <button disabled={party.members.length>=limit} onClick={() => run(() => navigator.clipboard.writeText(location.origin + '/?group=' + party.id), 'Party link copied.')}>Copy party link</button>
-                        {leader && !embedded && <label>Game<select aria-label="Game" value={game ?? ''} onChange={e => run(() => command('game', e.target.value))}>
+                        {leader && !embedded && <label>Game<select className="hoprift-select" aria-label="Game" value={game ?? ''} onChange={e => run(() => command('game', e.target.value))}>
                             <option disabled value="">Choose a game</option>
                             <option value="apex">Apex Rush · 6 players</option><option value="riptide">Riptide · 2–4 players</option>
                             {localHost && <option value="castaway">Castaway · 6 players</option>}

@@ -1,6 +1,7 @@
 import { cloudStorage } from './storage.js'
 import { settingsFor } from './settings.js'
-export { standaloneSettings, hotkeys, inputCode, keyLabel, commonSettings } from './settings.js'
+export * from './connection.js'
+export { settingsMenu, captureBinding, standaloneSettings, hotkeys, inputCode, keyLabel, commonSettings } from './settings.js'
 import { gameOrigins, localOrigins } from './hosts.js'
 
 export const Hoprift = {init:initGame}
@@ -53,6 +54,11 @@ export async function openGame(id){
     }
     return Object.assign(sdk,{
         party,
+        cloud:{
+            get status(){return storage.status??'local'},
+            subscribe(fn){fn(this.status);return storage.subscribe?.(fn)??(()=>{})},
+            flush:()=>syncCloud(sdk)
+        },
         // Optional preferences and records must tolerate blocked browser storage.
         values:{
             get(key){
@@ -67,12 +73,7 @@ export async function openGame(id){
             }
         },
         screen(event){
-            if(event==='menu'){
-                if(lifecycle.phase==='loading')lifecycle.report('ready')
-                else if(['playing','paused'].includes(lifecycle.phase))lifecycle.report('end')
-            }else lifecycle.report(event)
-            const {phase}=lifecycle
-            document.body.dataset.gameState=phase==='playing'||phase==='paused'?phase:'menu'
+            reportScreen({lifecycle},event)
         }
     })
 }
@@ -182,4 +183,46 @@ export async function initGame(options) {
         }
     }
     return globalThis.hopriftGame=sdk
+}
+
+export function reportScreen(sdk,event){
+    if(sdk.screen)return sdk.screen(event)
+    const {lifecycle}=sdk
+    if(event==='menu'){
+        if(lifecycle.phase==='loading')lifecycle.report('ready')
+        else if(['playing','paused'].includes(lifecycle.phase))lifecycle.report('end')
+    }else lifecycle.report(event)
+    const {phase}=lifecycle
+    if(globalThis.document?.body)document.body.dataset.gameState=phase==='playing'||phase==='paused'?phase:'menu'
+}
+
+export async function syncCloud(sdk){
+    if(!sdk.supports('cloud')||!sdk.storage?.flush)return false
+    try{return await sdk.storage.flush()!==false}catch{return false}
+}
+
+export async function loadGame(load,{message,background='#101d2a',onStatus}={}){
+    onStatus?.('loading')
+    try{
+        const result=await load()
+        onStatus?.('ready')
+        return result
+    }catch(error){
+        onStatus?.('error',error)
+        if(message&&globalThis.document?.body){
+            const alert=document.createElement('div')
+            alert.setAttribute('role','alert')
+            alert.style.cssText='position:fixed;inset:0;display:grid;place-items:center;z-index:2147483647;color:white'
+            alert.style.background=background
+            alert.textContent=message
+            document.body.append(alert)
+        }
+        throw error
+    }
+}
+
+export function gameSession(id){
+    let opening
+    return ()=>opening??=loadGame(()=>openGame(id),{message:'Hoprift could not start. Please reload.'})
+        .catch(error=>{opening=undefined;throw error})
 }

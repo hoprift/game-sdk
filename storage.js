@@ -2,7 +2,13 @@
 export function cloudStorage(game, initial, request, report, disk) {
     let state={}, revision, owner, journal
     const pending = new Map()
-    let saving, retry, delay=1000
+    let saving, retry, delay=1000, status='synced'
+    const listeners=new Set()
+    function notify(next){
+        if(status===next)return
+        status=next
+        for(const fn of listeners)try{fn(next)}catch(error){console.error(error)}
+    }
     const prefix = game==='apex' ? 'apex-' : game+'.'
     const sharedPrefix = prefix+'@shared/'
     let shared
@@ -66,6 +72,7 @@ export function cloudStorage(game, initial, request, report, disk) {
         clearTimeout(retry)
         retry=undefined
         saving=write().catch(error=>{
+            notify('retrying')
             report(error.message)
             retry=setTimeout(flush,delay)
             delay=Math.min(30000,delay*2)
@@ -73,13 +80,17 @@ export function cloudStorage(game, initial, request, report, disk) {
         }).finally(()=>{
             saving=undefined
             if(!retry && pending.size)void flush()
+            else if(!retry)notify('synced')
         })
+        notify('saving')
         return saving
     }
     if(initial)load(initial)
     if(!initial || pending.size)void flush()
     return {
         flush,
+        get status(){return status},
+        subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)},
         get shared(){
             return shared && {
                 get(id){return shared[id]},

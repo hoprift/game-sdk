@@ -2,6 +2,8 @@
 
 # Hoprift Game SDK
 
+[Integration guide for 1.6.0 (German)](INTEGRATION-1.6.md)
+
 The SDK connects Apex Rush, Riptide and local Castaway sessions to Hoprift parties and cloud saves. Studio uses a smaller, in-memory preview API so creators can test rounds without a platform account.
 
 [Export the SDK](#export-the-sdk) · [Studio previews](#studio-previews) · [Multiplayer](#multiplayer) · [Cloud saves](#cloud-saves)

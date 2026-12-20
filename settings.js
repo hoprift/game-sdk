@@ -166,3 +166,74 @@ export function hotkeys(defaults,{held=[],fallback=[]}={}){
     }
     return {action,bind,restore,validate,default:defaults}
 }
+
+// Headless menu. Section IDs and field definitions are independent of DOM and labels.
+export function settingsMenu({sections=['graphics','controls','audio'],extra={},reset,preferences,aliases={}}={}){
+    const pages=new Map()
+    for(const entry of sections){
+        const {id,fields=[]}=typeof entry==='string'?{id:entry}:entry
+        if(!id||pages.has(id))throw Error('Invalid settings section')
+        pages.set(id,[...fields])
+    }
+    // Derive a renderable form from the same rules used for persistence.
+    for(const [key,rule] of preferences?.rules??[]){
+        const id=aliases[rule.category]??rule.category
+        if(!pages.has(id))pages.set(id,[])
+        const type=rule.type??(rule.options?'select':typeof rule.default==='boolean'?'checkbox':
+            typeof rule.default==='number'?'range':'custom')
+        pages.get(id).push({...rule,key,type})
+    }
+    for(const [id,fields] of Object.entries(extra))pages.set(id,[...(pages.get(id)??[]),...fields])
+    const ids=[...pages.keys()]
+    if(!ids.length)throw Error('Empty settings menu')
+    let active=ids[0]
+    return {ids,get active(){return active},get fields(){return pages.get(active)},
+        select(id,buttons,panels){
+            if(!pages.has(id))throw Error('Unknown settings section '+id)
+            active=id
+            if(buttons)Array.from(buttons).forEach((el,i)=>el.setAttribute('aria-pressed',String(ids[i]===id)))
+            if(panels)Array.from(panels).forEach((el,i)=>el.hidden=ids[i]!==id)
+            return id
+        },
+        read(field){
+            if(field.type==='checkbox')return field.checked
+            const key=field.name||field.id
+            if(field.type==='range'||typeof preferences?.values[key]==='number')return Number(field.value)
+            return field.value
+        },
+        bind(field,changed){
+            const name=field.name||field.id
+            if(!preferences?.rules.has(name))throw Error('Unknown setting '+name)
+            const refresh=()=>{
+                if(field.type==='checkbox')field.checked=preferences.values[name]
+                else field.value=preferences.values[name]
+            }
+            refresh()
+            field.oninput=()=>{
+                const saved=preferences.set(name,this.read(field))
+                changed?.(name,saved)
+            }
+            return refresh
+        },
+        reset(id=active){
+            if(!pages.has(id))throw Error('Unknown settings section')
+            if(reset)return reset(id)
+            if(!preferences)return
+            for(const [key,rule] of preferences.rules){
+                if((aliases[rule.category]??rule.category)===id)
+                    preferences.values[key]=structuredClone(rule.default)
+            }
+            return preferences.save()
+        }
+    }
+}
+
+export function captureBinding(event,cancel,accept,invalid=()=>{}){
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if(event.repeat)return
+    const code=inputCode(event)
+    if(code==='Escape')return cancel()
+    if(!code||code==='Unidentified'||code.startsWith('Meta'))return invalid()
+    return accept(code)
+}

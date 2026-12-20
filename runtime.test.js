@@ -64,7 +64,7 @@ test('registry snapshots host grants, checks version and isolates duplicate ids'
     assert.deepEqual(registry.list(),[entry])
     assert.throws(()=>entry.permissions.push('cloud'))
     assert.throws(()=>registry.register(project),/Duplicate/)
-    for(const minSdk of ['0.1.0','1.5.1','2.0.0','1.4'])
+    for(const minSdk of ['0.1.0',sdkVersion.split('.').map((n,i)=>i===2?Number(n)+1:n).join('.'),'2.0.0','1.4'])
         assert.throws(()=>createCreatorGame({...project,minSdk}),/version/)
     for(const maxPlayers of [0,-1,1.5,2])
         assert.throws(()=>createCreatorGame({...project,maxPlayers}))

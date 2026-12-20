@@ -1,7 +1,7 @@
 export const gameOrigins = {
-    apex: 'https://racing.ahsmus.com',
-    riptide: 'https://shooter.ahsmus.com',
-    castaway: undefined // No production deployment yet.
+    apex: 'https://racing.hoprift.com',
+    riptide: 'https://shooter.hoprift.com',
+    castaway: 'https://castaway.hoprift.com'
 }
 export const localOrigins = {
     apex: 'http://127.0.0.1:5192',

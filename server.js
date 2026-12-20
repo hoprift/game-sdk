@@ -19,7 +19,7 @@ export async function progress(request, endpoint, key, session) {
 }
 
 export function createGameMiddleware({game,origin,secret,next}) {
-    const lobby = 'https://hoprift.ahsmus.com'
+    const lobby = 'https://hoprift.com'
     const api = 'https://hoprift-api.onrender.com/internal/games/' + game + '/'
     const cookie = '__Host-hoprift-game'
     const headers = {

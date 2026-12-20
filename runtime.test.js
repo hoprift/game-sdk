@@ -159,9 +159,11 @@ test('Castaway local trusted session selects the party adapter and keeps cloud o
     assert.deepEqual(scripts.map(s=>s.src),['http://127.0.0.1:5189/hoprift-social.js'])
 })
 
-test('Castaway boot uses the account cache and flushes only game-prefixed changes',async t=>{
-    replaceGlobal(t,'location',{origin:'http://127.0.0.1:5195'})
-    replaceGlobal(t,'hopriftBoot',{nonce:'tab',progress:{owner:'pilot',revision:4,state:{'castaway.island.v1':'5'}}})
+for(const [id,origin] of [['castaway','http://127.0.0.1:5195'],['apex','https://racing.hoprift.com'],['riptide','https://shooter.hoprift.com'],['castaway','https://castaway.hoprift.com']])
+test(origin+' uses the account cache and sends the tab nonce on save',async t=>{
+    const key=id==='apex'?'apex-island':id+'.island'
+    replaceGlobal(t,'location',{origin})
+    replaceGlobal(t,'hopriftBoot',{nonce:'tab',progress:{owner:'pilot',revision:4,state:{[key+'.v1']:'5'}}})
     replaceGlobal(t,'hopriftGame',undefined)
     replaceGlobal(t,'hopriftStorage',undefined)
     const disk=new Map()
@@ -174,12 +176,12 @@ test('Castaway boot uses the account cache and flushes only game-prefixed change
         requests.push({path,body:JSON.parse(options.body),nonce:options.headers['X-Hoprift-Tab']})
         return {ok:true,status:200,json:async()=>({revision:5})}
     })
-    const game=await openGame('castaway')
+    const game=await openGame(id)
     assert.ok(game.supports('cloud'))
-    const slot=game.saveSlot({key:'castaway.island',version:1,defaults:0})
+    const slot=game.saveSlot({key,version:1,defaults:0})
     assert.equal(slot.read(),5)
-    assert.equal(game.values.set('riptide.island',22),false)
+    assert.equal(game.values.set('other.island',22),false)
     slot.write(7)
     await game.storage.flush()
-    assert.deepEqual(requests,[{path:'/hoprift/progress',body:{owner:'pilot',revision:4,state:{'castaway.island.v1':'7'}},nonce:'tab'}])
+    assert.deepEqual(requests,[{path:'/hoprift/progress',body:{owner:'pilot',revision:4,state:{[key+'.v1']:'7'}},nonce:'tab'}])
 })

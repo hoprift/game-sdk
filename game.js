@@ -80,7 +80,7 @@ export async function openGame(id){
 
 export async function initGame(options) {
     if(typeof options==='string')options={game:options==='racing'?'apex':options==='shooter'?'riptide':options}
-    let {game,origin=gameOrigins[game],localOrigin=localOrigins[game],lobby='https://hoprift.ahsmus.com',localLobby='http://127.0.0.1:5189'}=options
+    let {game,origin=gameOrigins[game],localOrigin=localOrigins[game],lobby='https://hoprift.com',localLobby='http://127.0.0.1:5189'}=options
     const local=!!localOrigin && location.origin===localOrigin
     if(!local && (!origin || location.origin!==origin)) return null
     const manifest=options.manifest?createRegistry().register(options.manifest):
@@ -91,7 +91,7 @@ export async function initGame(options) {
     if(manifest.playerMode==='multiplayer' && (!capacity || location.origin!==(local?localOrigins[game]:gameOrigins[game])))
         throw Error('Unsupported multiplayer runtime or capacity')
     if(local) lobby=localLobby
-    const boot=local ? globalThis.hopriftBoot : undefined
+    const boot=globalThis.hopriftBoot
     function warning(message){
         const id='hoprift-save-status'
         if(!message) return document.getElementById(id)?.remove()

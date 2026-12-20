@@ -45,7 +45,7 @@ test('unknown origins and catalog entries cannot opt into rooms',async t=>{
 })
 
 function bridge(options){
-    const origin='https://hoprift.ahsmus.com'
+    const origin='https://hoprift.com'
     const events=[],listeners={}
     const frame={style:{},contentWindow:{postMessage:m=>events.push(m.type)}}
     const window={addEventListener:(key,handler)=>listeners[key]=handler,hopriftGame:{}}

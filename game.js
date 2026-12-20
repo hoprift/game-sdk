@@ -226,3 +226,6 @@ export function gameSession(id){
     return ()=>opening??=loadGame(()=>openGame(id),{message:'Hoprift could not start. Please reload.'})
         .catch(error=>{opening=undefined;throw error})
 }
+export * from './controls.js'
+export * from './bindings.js'
+export * from './replica.js'

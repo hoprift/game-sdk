@@ -17,7 +17,7 @@ const typedHost=kind==='host'&&existsSync(resolve(target,'src/entries/hoprift-so
 if(kind==='host')files.push('runtime.js','runtime.d.ts')
 if(typedHost)await copyFile(resolve(here,'hosts.js'),resolve(out,'hosts.ts'))
 else if(kind!=='studio')files.push('hosts.js')
-if(kind==='game')files.push('game.d.ts')
+if(kind==='game')files.push('game.d.ts','bindings.js','bindings.d.ts','controls.js','controls.d.ts','replica.js','replica.d.ts')
 if(kind!=='host')files.push('hoprift.ts','settings.js','settings.d.ts','creator.js','creator.d.ts','runtime.js','runtime.d.ts')
 if(kind==='studio')await writeFile(resolve(out,'game.ts'),"export * from './creator.js'\nexport {createRegistry,sdkVersion,type PlayerMode} from './runtime.js'\n")
 for(const file of files)await copyFile(resolve(here,file),resolve(out,file))

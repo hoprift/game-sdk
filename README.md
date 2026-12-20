@@ -171,3 +171,38 @@ Deploy the platform API with migration `0009_game_settings.sql` before rolling o
 [storage.js](storage.js) reapplies pending edits over the latest server state on a revision conflict. Once the account is known, it journals pending changes by game and account in local storage and retries after reload or reconnection. Until then, or when storage is blocked, keep the tab open. `sdk.returnToLobby()` waits for a successful flush before navigating.
 
 Call `progress(request, endpoint, key, session)` from [server.js](server.js) in the game's authenticated middleware at `/hoprift/progress`. Keep the platform key on the server. Locally, the platform can provide initial progress and a tab nonce through `hopriftBoot`. Game servers submit results and achievements directly to the internal API. The browser SDK cannot write leaderboard entries or wins.
+
+## Optional controls and HUD in 1.7.0
+
+Game exports include the following helpers. The browser host and the restricted Studio worker do not load these DOM bindings.
+
+```js
+import {bindInput, bindHud, hotkeys, bindingsPanel} from './vendor/hoprift-sdk/game.js'
+
+const map = {use: 'KeyE', jump: 'Space'}
+const keys = hotkeys({...map})
+const held = new Set()
+const stop = bindInput(window, (code, down) => {
+    const action = keys.action(map, code)
+    if (action) down ? held.add(action) : held.delete(action)
+})
+const update = bindHud({
+    score: {element: document.querySelector('#score')},
+    health: {element: document.querySelector('progress'), read: state => state.game.health}
+})
+const menu = bindingsPanel({
+    dialog: document.querySelector('dialog'), root: document.querySelector('#keys'),
+    keys, bindings: () => map, save: () => held.clear()
+})
+menu.draw()
+update({score: 10, game: {health: 75}})
+// Call stop() and menu.dispose() on teardown.
+```
+
+Set the meter maximum in HTML. HUD booleans control visibility. Other values become plain text.
+Use a real save callback to persist remaps and clear held actions on lost focus. The binding menu captures keyboard edits. Mouse and wheel gameplay events use the same physical codes as settings.
+Use touchButtons on elements with data-key, standardGamepad for the focused window and keyboardLabels for layout-aware control hints. lookInput accepts Kern inputFocus as its third argument. drawCrosshair uses the game's rt-sight CSS rules.
+
+For Kern replication, bindReplica(client, transport) subscribes to an already authenticated, reliable stream of decoded authoritative packets. Supply subscribe(listener) returning an unsubscribe function and requestSnapshot() to ask the host for a full state. The binding coalesces gap requests until a valid update arrives. Call resync() when reconnecting and dispose() when leaving. Use the Kern client's sample(tick) during rendering. The transport owns authentication, delivery, retries and routing. No additional room capacities are enabled.
+
+The production origins inherited from 1.6.1 use hoprift.com. Deploy with the matching lobby host configuration.

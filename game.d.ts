@@ -64,3 +64,6 @@ export function syncCloud(sdk:Runtime & Partial<Pick<Game,'storage'>>):Promise<b
 export function reportScreen(sdk:Runtime,event:Parameters<Awaited<ReturnType<typeof openGame>>['screen']>[0]):void
 export function gameSession(id:GameId):()=>ReturnType<typeof openGame>
 export function loadGame<T>(load:()=>Promise<T>,options?:{message?:string;background?:string;onStatus?:(status:'loading'|'ready'|'error',error?:unknown)=>void}):Promise<T>
+export * from './controls.js'
+export * from './bindings.js'
+export * from './replica.js'

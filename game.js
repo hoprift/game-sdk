@@ -232,3 +232,6 @@ export * from './replica.js'
 
 export * from './interface.js'
 export * from './transport.js'
+export * from './rooms.js'
+export * from './audio.js'
+export * from './persistence.js'

@@ -235,3 +235,42 @@ Rows accept text labels, action IDs, scalar values, disabled states and menu tra
 Existing games can keep their own markup. The main entry exports adapters for tabbed dialogs, range settings, bindings, combat feeds, scoreboards, keyboard hints, frame limits and HUD writes. The two preference controllers expect the corresponding HTML conventions in Castaway and Riptide. The scoreboard uses the arena team and free-for-all fields. See [interface types](interface.d.ts). For Studio with an older Creator SDK, `node export.mjs ../Studio studio-controls` copies only settings and controls into a separate directory. `directionInput` handles keyboard and simultaneous pointer input with a shared abort signal.
 
 Run `npm test` and `node check-ui.mjs` with the sibling Forma Playwright installation and Edge. The browser test exercises keyboard menu navigation, inventory actions, updates, escaping markup and disposal.
+
+## Effects, persistent state and rooms in 1.9.0
+
+A game can pass Kern's material reaction function to `createEffects`. The presentation callbacks receive the final gain and stereo pan, pitch, world position and a particle descriptor. Forward cue names to the game's approved sound bank and visual descriptors to the renderer. The mixer does not initiate network loads.
+
+```js
+const effects = createEffects({
+  materialReaction: Kern.materialReaction,
+  play: sound => bank.play(sound),
+  emit: effect => particles.spawn(effect),
+  ambience: levels => weatherBus.fade(levels)
+})
+effects.listener({position: [0, 0, 0], yaw: 0})
+effects.update({speed: 4, dt: 1/60, grounded: true, material: 'wood', weather: 'rain'})
+effects.event({type: 'impact', material: 'metal', strength: .8, position: [2, 0, 1]})
+```
+
+Pass elapsed seconds and speed in metres per second. Airborne movement clears footstep distance. If the game supplies explicit step events, leave speed at zero. Call `reset()` between rounds. `ambientMixer` provides a Web Audio graph for coastal environments with audition buses and user levels, `mixPanel` binds channel gains and music controls, and `createDuelCues` handles low health and overtime.
+
+Use a separate component store per independently saved state, game mode or player. Write authoritative multiplayer state only on the trusted host. The game supplies its storage prefix, validates the owner and chooses which fields can be restored. Keep authentication data out of saves.
+
+```js
+const store = componentStore({
+  storage: game.storage, key: 'castaway.island.player', version: 2,
+  validate: state => Number.isSafeInteger(state.tick),
+  migrate: old => ({...old, tick: old.tick ?? 0}),
+  onError: error => showSaveError(error.message)
+})
+const saved = store.read()
+if (saved) restore(saved)
+const stop = store.bind({save: () => player.save(), subscribe: listenForChanges})
+// On shutdown
+stop()
+await store.flush()
+```
+
+Each slot holds one complete JSON envelope. Changes coalesce for 250 ms and byte-identical snapshots skip storage writes. This is incremental at the slot level. The existing cloud adapter retries changed keys when the server revision moves. When a different value is already visible in storage, writes throw unless the game supplies `resolve(local, current, previous)`. Storage is synchronous and has no cross-tab locking. Report write errors and retry a failed flush. For a full platform wrapper with lifecycle events, versioned mode slots and cloud confirmation use `modePlatform`. The racing adapter `lapHistory` validates compact laps and delegates recording and playback to Kern.
+
+Both the game export and Studio controls include [room rules, host and peer APIs](rooms.d.ts). The caller must authenticate peers and supply the transport. Defining a room does not register it for public matchmaking.

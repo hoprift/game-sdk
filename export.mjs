@@ -14,6 +14,8 @@ await mkdir(out,{recursive:true})
 const files=kind==='studio-controls'?['settings.js','settings.d.ts','controls.js','controls.d.ts']:kind==='studio'?[]:kind==='game'?['game.js','connection.js','connection.d.ts','server.js','storage.js']:['social.tsx','social.css','player-avatar.tsx','hoprift.ts']
 // The TypeScript host builds its own adapter and imports hosts.ts directly.
 const typedHost=kind==='host'&&existsSync(resolve(target,'src/entries/hoprift-social.ts'))
+if(kind==='game'||kind==='studio-controls')files.push('rooms.js','rooms.d.ts')
+if(kind==='game')files.push('persistence.js','persistence.d.ts','audio.js','audio.d.ts')
 if(kind==='game'&&process.argv.includes('--ui'))files.push('ui.js','ui.d.ts')
 if(kind==='host')files.push('runtime.js','runtime.d.ts')
 if(typedHost)await copyFile(resolve(here,'hosts.js'),resolve(out,'hosts.ts'))

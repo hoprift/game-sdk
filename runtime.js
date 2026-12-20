@@ -1,4 +1,4 @@
-export const sdkVersion='1.8.0'
+export const sdkVersion='1.9.0'
 
 // Only existing room clients belong here. Catalog entries cannot extend this list.
 export const roomLimits=Object.freeze({apex:6,riptide:4,castaway:6})

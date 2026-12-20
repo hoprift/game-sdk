@@ -190,3 +190,41 @@ export function bindHud(fields){
     }
   }
 }
+export function directionInput(target,{signal,buttons,horizontal=false}){
+  const codes=['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].slice(0,horizontal?2:4)
+  const keys=new Set(), touch=new Set(), nodes=[]
+  const clear=()=>{ keys.clear(); touch.clear() }
+  const pressed=code=>Number(keys.has(code)||touch.has(code))
+  const state={
+    get x(){return pressed('ArrowRight')-pressed('ArrowLeft')},
+    get y(){return pressed('ArrowUp')-pressed('ArrowDown')},
+    clear
+  }
+  if(signal.aborted)return state
+  function key(event){
+    if(!codes.includes(event.code))return
+    event.preventDefault()
+    if(event.type==='keydown')keys.add(event.code)
+    else keys.delete(event.code)
+  }
+  target.addEventListener('keydown',key,{signal})
+  target.addEventListener('keyup',key,{signal})
+  target.addEventListener('blur',clear,{signal})
+  if(buttons)codes.forEach((code,i)=>{
+    const node=buttons.ownerDocument.createElement('button')
+    node.type='button'
+    node.dataset.key=code
+    node.setAttribute('aria-label',code)
+    node.textContent='←→↓↑'[i]
+    node.style.touchAction='none'
+    nodes.push(node)
+    buttons.append(node)
+  })
+  const stop=touchButtons(nodes,code=>touch.add(code),code=>touch.delete(code))
+  signal.addEventListener('abort',()=>{
+    stop()
+    for(const node of nodes)node.remove()
+    clear()
+  },{once:true})
+  return state
+}

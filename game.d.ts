@@ -67,3 +67,6 @@ export function loadGame<T>(load:()=>Promise<T>,options?:{message?:string;backgr
 export * from './controls.js'
 export * from './bindings.js'
 export * from './replica.js'
+
+export * from './interface.js'
+export * from './transport.js'

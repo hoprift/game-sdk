@@ -18,3 +18,4 @@ export function bindHud<S=Record<string,unknown>>(fields:Record<string,{
   read?:(state:S)=>unknown
   format?:(value:unknown)=>string
 }>):(state:S)=>void
+export function directionInput(target:Window|HTMLElement,options:{signal:AbortSignal;buttons?:HTMLElement;horizontal?:boolean}):{readonly x:number;readonly y:number;clear():void}

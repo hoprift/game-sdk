@@ -1,10 +1,11 @@
 {
   "name": "@mvriu5/hoprift-sdk",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "private": true,
   "exports": {
     ".": "./game.js",
+    "./ui": "./ui.js",
     "./server": "./server.js",
     "./social": "./social.tsx"
   },

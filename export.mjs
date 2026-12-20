@@ -6,19 +6,20 @@ import {resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const here=dirname(fileURLToPath(import.meta.url))
 const [target,kind]=process.argv.slice(2)
-if(!target||!['game','host','studio'].includes(kind))throw Error('Usage: node export.mjs <path> game|host|studio')
-const out=resolve(target,'vendor/hoprift-sdk')
+if(!target||!['game','host','studio','studio-controls'].includes(kind))throw Error('Usage: node export.mjs <path> game|host|studio|studio-controls')
+const out=resolve(target,kind==='studio-controls'?'vendor/hoprift-controls':'vendor/hoprift-sdk')
 const {version}=JSON.parse(await readFile(resolve(here,'package.json'),'utf8'))
 if(version!==sdkVersion)throw Error('SDK package/runtime mismatch')
 await mkdir(out,{recursive:true})
-const files=kind==='studio'?[]:kind==='game'?['game.js','connection.js','connection.d.ts','server.js','storage.js']:['social.tsx','social.css','player-avatar.tsx','hoprift.ts']
+const files=kind==='studio-controls'?['settings.js','settings.d.ts','controls.js','controls.d.ts']:kind==='studio'?[]:kind==='game'?['game.js','connection.js','connection.d.ts','server.js','storage.js']:['social.tsx','social.css','player-avatar.tsx','hoprift.ts']
 // The TypeScript host builds its own adapter and imports hosts.ts directly.
 const typedHost=kind==='host'&&existsSync(resolve(target,'src/entries/hoprift-social.ts'))
+if(kind==='game'&&process.argv.includes('--ui'))files.push('ui.js','ui.d.ts')
 if(kind==='host')files.push('runtime.js','runtime.d.ts')
 if(typedHost)await copyFile(resolve(here,'hosts.js'),resolve(out,'hosts.ts'))
-else if(kind!=='studio')files.push('hosts.js')
-if(kind==='game')files.push('game.d.ts','bindings.js','bindings.d.ts','controls.js','controls.d.ts','replica.js','replica.d.ts')
-if(kind!=='host')files.push('hoprift.ts','settings.js','settings.d.ts','creator.js','creator.d.ts','runtime.js','runtime.d.ts')
+else if(kind!=='studio'&&kind!=='studio-controls')files.push('hosts.js')
+if(kind==='game')files.push('game.d.ts','bindings.js','bindings.d.ts','controls.js','controls.d.ts','replica.js','replica.d.ts','transport.js','transport.d.ts','interface.js','interface.d.ts')
+if(kind==='game'||kind==='studio')files.push('hoprift.ts','settings.js','settings.d.ts','creator.js','creator.d.ts','runtime.js','runtime.d.ts')
 if(kind==='studio')await writeFile(resolve(out,'game.ts'),"export * from './creator.js'\nexport {createRegistry,sdkVersion,type PlayerMode} from './runtime.js'\n")
 for(const file of files)await copyFile(resolve(here,file),resolve(out,file))
 if(kind==='host'&&!typedHost)await copyFile(resolve(here,'hoprift-social.js'),resolve(target,'public/hoprift-social.js'))

@@ -229,3 +229,6 @@ export function gameSession(id){
 export * from './controls.js'
 export * from './bindings.js'
 export * from './replica.js'
+
+export * from './interface.js'
+export * from './transport.js'

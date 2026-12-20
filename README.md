@@ -206,3 +206,32 @@ Use touchButtons on elements with data-key, standardGamepad for the focused wind
 For Kern replication, bindReplica(client, transport) subscribes to an already authenticated, reliable stream of decoded authoritative packets. Supply subscribe(listener) returning an unsubscribe function and requestSnapshot() to ask the host for a full state. The binding coalesces gap requests until a valid update arrives. Call resync() when reconnecting and dispose() when leaving. Use the Kern client's sample(tick) during rendering. The transport owns authentication, delivery, retries and routing. No additional room capacities are enabled.
 
 The production origins inherited from 1.6.1 use hoprift.com. Deploy with the matching lobby host configuration.
+
+## Interfaces in 1.8.0
+
+To include the declarative interface module with an exported game, run `node export.mjs ../my-game game --ui`. Import `gameUI` from the generated `vendor/hoprift-sdk/ui.js` or from the package subpath `@mvriu5/hoprift-sdk/ui`. Use a positioned HTML container over the game canvas. The interface owns its shadow tree and only requests gamepad frames while the menu is visible.
+
+```js
+const ui = gameUI(root, {
+  theme: { surface: '#17221e', accent: '#a2f28d' },
+  hud: [{ key: 'health', label: 'Health', max: 100 }, { key: 'goal', label: 'Quest' }],
+  menus: {
+    pause: { title: 'Paused', items: [{ label: 'Resume', next: null }, { label: 'Bag', next: 'bag' }] },
+    bag: { title: 'Inventory', items: state => state.items.map(item => ({
+      label: item.name, action: 'use', value: item.id, disabled: item.count === 0
+    })) }
+  },
+  onMenu: id => setPaused(id !== null),
+  onAction: (action, item) => sendIntent({ action, item })
+})
+ui.update({ health: 80, goal: 'Find the pier', items: [{ name: 'Apple', id: 'apple', count: 2 }] })
+ui.open('pause')
+// On game teardown
+ui.dispose()
+```
+
+Rows accept text labels, action IDs, scalar values, disabled states and menu transitions. Compose crafting, trading, end screens or dialogue by returning rows from game state. The host supplies localized text and validates each intent. Escape and gamepad B close the dialog. Arrow keys, the D-pad, Enter, A and touch operate the current menu. Call `update` before opening state-derived lists.
+
+Existing games can keep their own markup. The main entry exports adapters for tabbed dialogs, range settings, bindings, combat feeds, scoreboards, keyboard hints, frame limits and HUD writes. The two preference controllers expect the corresponding HTML conventions in Castaway and Riptide. The scoreboard uses the arena team and free-for-all fields. See [interface types](interface.d.ts). For Studio with an older Creator SDK, `node export.mjs ../Studio studio-controls` copies only settings and controls into a separate directory. `directionInput` handles keyboard and simultaneous pointer input with a shared abort signal.
+
+Run `npm test` and `node check-ui.mjs` with the sibling Forma Playwright installation and Edge. The browser test exercises keyboard menu navigation, inventory actions, updates, escaping markup and disposal.

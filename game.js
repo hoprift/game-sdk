@@ -1,3 +1,4 @@
+import {bindVoiceKeys} from './voice-keys.js'
 import { cloudStorage } from './storage.js'
 import { settingsFor } from './settings.js'
 export * from './connection.js'
@@ -168,6 +169,7 @@ export async function initGame(options) {
             script.src=lobby+'/hoprift-social.js'
             script.onload=()=>{
                 const handlers={
+                    bindVoiceKeys,voicePosition:()=>adapter.voicePosition?.(),
                     socialReady:open=>adapter.socialReady?.(open),
                     leave:()=>{if(capacity)adapter.leave?.()},
                     enter(match){

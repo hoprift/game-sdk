@@ -14,12 +14,13 @@ export interface Match {
     end(): void
 }
 export interface Adapter {
+    voicePosition?(): {x:number;y:number;z:number} | undefined
     enter(match: Match): void | Promise<void>
     leave(): void
     resize?(size: number): void
     socialReady?(open: () => void): void
 }
-type Events = Omit<Adapter, 'enter'> & {join: Adapter['enter']}
+type Events = Omit<Adapter, 'enter'|'voicePosition'> & {join: Adapter['enter']}
 export interface Game extends Runtime, Saves {
     readonly settings: SettingsFactory
     game: string

@@ -102,3 +102,11 @@
     #account { gap:4px }
     .social-trigger.social-floating { min-width:44px }
 }
+
+.party-voice { margin:12px 0; padding:10px; border-radius:14px; background:rgba(127,110,210,.16) }
+.party-voice .social-row { flex-wrap:wrap; margin:4px 0; gap:6px }
+.party-voice .social-row > span { min-width:85px }
+.party-voice small { display:block; font-size:13px; line-height:1.4 }
+.party-voice button { padding:7px 10px; font-size:13px }
+.social-trigger .voice-dot { width:10px; height:10px; border-radius:50%; margin-left:5px; background:#31e9a1; border:1px solid currentColor }
+.social-trigger .voice-dot[data-muted=true] { background:#ffbe52 }

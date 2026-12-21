@@ -127,7 +127,7 @@ export function keyLabel(code,labels={}){
 export function hotkeys(defaults,{held=[],fallback=[]}={}){
     const actions=Object.keys(defaults)
     const allowed=(action,code)=>typeof code==='string'&&/^[a-z0-9]{1,24}$/i.test(code)
-        && !['Escape','Unidentified'].includes(code)&&!code.startsWith('Meta')
+        && !['Escape','Unidentified','F7','F8','F9'].includes(code)&&!code.startsWith('Meta')
         && !(held.includes(action)&&code.startsWith('Wheel'))
     const slots=value=>Array.isArray(value)?value:[value]
     function validate(map){

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import type { hopriftGame, GameId } from './hoprift.ts'
 import { PlayerAvatar } from './player-avatar.tsx'
 import './social.css'
+import {bindVoiceKeys} from './voice-keys.js'
+import {partyVoice,silent,type VoiceState} from './voice.ts'
 import {roomCapacity,type PlayerMode} from './runtime.js'
 
 type Api = Parameters<typeof hopriftGame>[1]
@@ -92,6 +94,21 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     const version = useRef(0)
     const allowParty = !embedded || (available.includes(embedded.game) && roomCapacity(embedded.game,embedded)>0)
     const party = allowParty ? data?.party : null
+    const [voice,setVoice]=useState<VoiceState>(silent)
+    const chat=useRef<ReturnType<typeof partyVoice>|null>(null)
+    const partyId=party?.id
+    useEffect(()=>{
+        if(!partyId)return
+        const current=partyVoice(api,partyId,code,setVoice)
+        chat.current=current
+        const stop=()=>current.leave()
+        window.addEventListener('pagehide',stop)
+        return ()=>{
+            window.removeEventListener('pagehide',stop)
+            chat.current=null
+            stop()
+        }
+    },[partyId,code,api])
     const [profile, setProfile] = useState<Person>()
     useEffect(() => {
         if (!open || party || profile?.code === code) return
@@ -128,6 +145,12 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     function post(data:object) {
         if (embedded) parent.postMessage({channel:'hoprift', ...data}, embedded.origin)
     }
+    useEffect(()=>{
+        post({type:'mic',joined:voice.phase==='live',nearby:voice.nearby,live:voice.phase==='live' && !voice.muted})
+    },[embedded,voice.phase,voice.muted,voice.nearby])
+    useEffect(()=>{
+        if(voice.phase==='live')return bindVoiceKeys(action=>chat.current?.key(action))
+    },[voice.phase])
     // Reconcile on the existing party poll, including after a failed POST.
     useEffect(()=>{
         if(!embedded || !party || !result || result.launch!==party.launch || reporting.current)return
@@ -170,6 +193,9 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         if (!embedded) return
         const receive = async (e:MessageEvent) => {
             if (e.source !== parent || e.origin !== embedded.origin || e.data?.channel !== 'hoprift') return
+            if(e.data.type==='voiceKey')chat.current?.key(e.data.action)
+            if(e.data.type==='position')chat.current?.locate(e.data.launch,e.data.xyz)
+            if (e.data.type === 'mute') chat.current?.mute()
             if (e.data.type === 'close') closePanel()
             if (e.data.type === 'open') setPanel('open')
             if (e.data.type === 'blocked') {
@@ -305,10 +331,11 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         window.dispatchEvent(new Event('friends-changed'))
     }
     return <>
-        {createPortal(<button data-theme={theme} className={embedded ? 'social-trigger' : 'social-trigger social-floating'} aria-haspopup="dialog" aria-label={party ? 'Social, party of ' + party.members.length : 'Social'} onClick={() => setPanel('open')}>
+        {createPortal(<button data-theme={theme} className={embedded ? 'social-trigger' : 'social-trigger social-floating'} aria-haspopup="dialog" aria-label={(party ? 'Social, party of ' + party.members.length : 'Social')+(voice.phase==='live'?(voice.muted?', mic muted':', mic live'):'')} onClick={() => setPanel('open')}>
             {party ? <span className="party-stack" aria-hidden="true">
                 {party.members.map(m => <PlayerAvatar key={m.code} code={m.code}/>)}
                 <strong>{party.members.length}</strong>
+                {voice.phase==='live' && <i className="voice-dot" data-muted={voice.muted} title={voice.muted?'Mic muted':'Mic on'}/>}
             </span> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/>
             </svg>}<span className="social-label">Social</span>
@@ -378,6 +405,34 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                     {party && <section className="group-card" role="tabpanel" id="panel-party" aria-labelledby="tab-party" hidden={!partyOpen}>
                         <div className="social-row"><h3>Your party {party.members.length}/6</h3>
                             <button onClick={() => run(() => command('leave'))}>Leave</button>
+                        </div>
+                        <div className="party-voice">
+                            <div className="social-row">
+                                <span role="status"><b>Party voice</b><small>{voice.phase==='off'?'Off':voice.phase==='asking'?'Connecting…':voice.muted?'Mic muted':'Mic on'}</small></span>
+                                {voice.phase==='off' ? <button onClick={()=>void chat.current?.join()}>Join voice</button> : <>
+                                    {voice.phase==='live' && <button onClick={()=>chat.current?.toggleMic()}>{voice.muted?'Unmute mic':'Mute mic'}</button>}
+                                    <button onClick={()=>chat.current?.leave()}>{voice.phase==='asking'?'Cancel':'Leave voice'}</button>
+                                </>}
+                            </div>
+                            <small>Hold F7 to talk · F8 mic · F9 voice sound</small>
+                            {voice.phase==='live' && <>
+                                <div className="social-row">
+                                    <button aria-pressed={voice.deaf} onClick={()=>chat.current?.key('output')}>{voice.deaf?'Enable voices':'Silence voices'}</button>
+                                    {embedded && <button aria-pressed={voice.nearby} onClick={()=>chat.current?.proximity(!voice.nearby)}>{voice.nearby?'Use party voice':'Use proximity'}</button>}
+                                </div>
+                                {embedded && <small>{voice.nearby?'Nearby only · Match position shared with Hoprift. Full volume to 5 m, silent at 30 m.':'Party-wide. Proximity shares your position with Hoprift. Both players must select it.'}</small>}
+                            </>}
+                            {voice.phase==='off' && <small>Join muted. In trusted games, F7 and F8 can activate the mic. Direct audio connections can reveal your IP address to party members.</small>}
+                            {voice.phase==='live' && !voice.peers.length && <small>Waiting for others to join voice.</small>}
+                            {voice.error && <small role="alert">{voice.error}</small>}
+                            {voice.peers.some(p=>p.blocked) && <button onClick={()=>chat.current?.play()}>Enable sound</button>}
+                            {voice.peers.map(p=>{
+                                const name=party.members.find(m=>m.code===p.code)?.name??p.code
+                                return <div key={p.code} className="social-row">
+                                    <span>{name}<small>{p.failed?'Connection failed. Rejoin voice.':p.connected?(voice.nearby!==p.nearby?'Different channel':voice.nearby&&p.gain===0?'Out of range':'Connected'):'Connecting…'}</small></span>
+                                    <button aria-label={(p.muted?'Unmute ':'Mute ')+name} onClick={()=>chat.current?.togglePeer(p.code)}>{p.muted?'Unmute':'Mute'}</button>
+                                </div>
+                            })}
                         </div>
                         {party.members.map(m => <div className="social-row" key={m.code}>
                             <PlayerAvatar code={m.code}/><span>{m.name}{m.code === code && ' (you)'}</span>

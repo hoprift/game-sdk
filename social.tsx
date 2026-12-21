@@ -16,9 +16,10 @@ type Party = {
     id: string; leader: string; members: Person[]; game: GameId | null; room: string | null
 }
 type Snapshot = { party: Party | null; invites: { id: string; name: string }[]; blocked?: Person[] }
-const titles = { apex: 'Apex Rush', riptide: 'Riptide', castaway: 'Castaway' }
+const titles = { apex: 'Apex Rush', riptide: 'Riptide', castaway: 'Castaway', toypanic: 'Toy Panic' }
 const castawayAvailable = ['http://127.0.0.1:5189','http://localhost:5189','https://hoprift.com'].includes(location.origin)
-const available = (Object.keys(titles) as GameId[]).filter(id => id !== 'castaway' || castawayAvailable)
+const toyAvailable = ['http://127.0.0.1:5189','http://localhost:5189'].includes(location.origin)
+const available = (Object.keys(titles) as GameId[]).filter(id => id === 'toypanic' ? toyAvailable : id !== 'castaway' || castawayAvailable)
 const invitation = new URLSearchParams(location.search).get('group')
 export const group = invitation && /^[a-f0-9]{32}$/.test(invitation) ? invitation : null
 
@@ -216,6 +217,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             if (e.data.type === 'ended') setEnded(party.launch)
             if (e.data.type === 'joined' || e.data.type === 'join_failed') {
                 const failed=e.data.type==='join_failed'
+                if(!failed && embedded.game==='toypanic')closePanel()
                 setResult({launch:party.launch,failed})
                 if(failed)setEnded(party.launch)
             }
@@ -464,6 +466,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                         {leader && !embedded && <label>Game<select className="hoprift-select" aria-label="Game" value={game ?? ''} onChange={e => run(() => command('game', e.target.value))}>
                             <option disabled value="">Choose a game</option>
                             <option value="apex">Apex Rush · 6 players</option><option value="riptide">Riptide · 2–4 players</option>
+                            {toyAvailable && <option value="toypanic">Toy Panic · 4–9 players</option>}
                             {castawayAvailable && <option value="castaway">Castaway · 6 players</option>}
                         </select></label>}
                         {selectedGame && available.includes(selectedGame) && <>

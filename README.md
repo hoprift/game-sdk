@@ -6,7 +6,7 @@
 
 [Integration guide for 1.6.0 (German)](INTEGRATION-1.6.md)
 
-The SDK connects Apex Rush, Riptide and Castaway sessions to Hoprift parties and cloud saves. Studio uses a smaller, in-memory preview API so creators can test rounds without a platform account.
+The SDK connects Apex Rush, Riptide, Castaway and local Toy Panic sessions to Hoprift parties and cloud saves. Studio uses a smaller, in-memory preview API so creators can test rounds without a platform account.
 
 [Export the SDK](#export-the-sdk) · [Studio previews](#studio-previews) · [Multiplayer](#multiplayer) · [Cloud saves](#cloud-saves)
 
@@ -20,6 +20,7 @@ node export.mjs ../hoprift host
 node export.mjs ../racing game
 node export.mjs ../shooter game
 node export.mjs ../castaway game
+node export.mjs ../agent-threejs-os/demo/toy-panic game
 node export.mjs ../Studio studio
 ```
 

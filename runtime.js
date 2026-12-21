@@ -1,7 +1,7 @@
-export const sdkVersion='1.10.0'
+export const sdkVersion='1.10.1'
 
 // Only existing room clients belong here. Catalog entries cannot extend this list.
-export const roomLimits=Object.freeze({apex:6,riptide:4,castaway:6})
+export const roomLimits=Object.freeze({apex:6,riptide:4,castaway:6,toypanic:9})
 export function roomCapacity(id,{playerMode,maxPlayers}={}){
     if(!Object.hasOwn(roomLimits,id))return 0
     const limit=roomLimits[id]

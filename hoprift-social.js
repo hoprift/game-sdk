@@ -3,7 +3,7 @@
     const origin = new URL(document.currentScript.src).origin
     function mount(game, adapter, options = window.hopriftGame?.manifest) {
         const local=['http://127.0.0.1:5189','http://localhost:5189'].includes(origin)
-        const limit=id=>id==='apex'?6:id==='riptide'?4:id==='castaway' && local?6:0
+        const limit=id=>id==='apex'?6:id==='riptide'?4:id==='castaway' && local?6:id==='toypanic' && local?9:0
         const capacity=limit(game)
         const multiplayer=capacity>0 && (options===undefined ||
             (options?.playerMode===undefined || options.playerMode==='multiplayer') && options?.maxPlayers===capacity)

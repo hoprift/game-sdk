@@ -23,7 +23,7 @@ test('project intent cannot grant online capabilities or additional seats',()=>{
 test('registry preserves known legacy limits and rejects ambiguous registrations',()=>{
     const register=(id,maxPlayers,playerMode)=>createRegistry().register({id,maxPlayers,playerMode,version:'1'})
     assert.equal(register('project',1).playerMode,'singleplayer')
-    for(const [id,count] of [['apex',6],['riptide',4],['castaway',6]]){
+    for(const [id,count] of [['apex',6],['riptide',4],['castaway',6],['toypanic',9]]){
         assert.equal(register(id,count).playerMode,'multiplayer')
         assert.equal(roomCapacity(id,register(id,1)),0)
         assert.equal(roomCapacity(id,register(id,count+1,'multiplayer')),0)

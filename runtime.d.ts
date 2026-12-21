@@ -1,6 +1,6 @@
 export type Permission='player'|'storage'|'progress'|'settings'|'social'|'cloud'
 export type PlayerMode='singleplayer'|'multiplayer'
-export const roomLimits:Readonly<Record<'apex'|'riptide'|'castaway',number>>
+export const roomLimits:Readonly<Record<'apex'|'riptide'|'castaway'|'toypanic',number>>
 export function roomCapacity(id:string,entry?:{playerMode?:PlayerMode;maxPlayers?:number}):number
 export interface Registration {
     playerMode?:PlayerMode

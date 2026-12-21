@@ -1,6 +1,6 @@
 # Party voice
 
-The Social component owns the microphone and the WebRTC connections. Games that already mount the Hoprift Social adapter inherit party voice from the updated host. A game never receives raw mic tracks, TURN secrets or login credentials. Voice is scoped to the current party of up to six members. Random matchmaking and solo previews are outside this scope.
+The Social component owns the microphone and the WebRTC connections. Games that already mount the Hoprift Social adapter inherit party voice from the updated host. A game never receives raw mic tracks, TURN secrets or login credentials. Voice is scoped to the current party of up to the selected game's capacity (nine for Toy Panic). Random matchmaking and solo previews are outside this scope.
 
 ## Player controls
 
@@ -10,7 +10,7 @@ Open Social → Party → Join voice. Grant microphone access and choose Unmute 
 
 F7 transmits while held if the mic was muted. Releasing it or losing focus restores mute. F8 toggles the mic and F9 toggles all incoming voices without changing individual mutes. These are reserved browser hotkeys for the focused game or lobby, including the closed panel. Text fields, modified keys, synthetic presses and auto-repeat are ignored. They cannot join a call or request device access.
 
-Proximity is off by default. Only Castaway is currently enabled. Apex Rush and Riptide use party voice only. To opt in a game, register its ID in PROXIMITY_VOICE_GAMES in platform/api/src/games.rs. The Social panel checks the server-provided proximityVoice flag, the embedded game ID, the launch and the published room. Custom hosts must call voice.configureProximity(true) only after confirming that policy and disable it on changes. Enabling the feature never joins a player automatically.
+Proximity is off by default. Castaway and local Toy Panic sessions support proximity. Apex Rush and Riptide use party voice only. To opt in a game, register its ID in PROXIMITY_VOICE_GAMES in platform/api/src/games.rs. The Social panel checks the server-provided proximityVoice flag, the embedded game ID, the launch and the published room. Custom hosts must call voice.configureProximity(true) only after confirming that policy and disable it on changes. Enabling the feature never joins a player automatically.
 
 For an enabled game, add a callback to the existing game party adapter. Return the local player's live position in metres, or undefined outside a match.
 

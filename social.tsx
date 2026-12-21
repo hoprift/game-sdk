@@ -408,7 +408,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                         </div>)}
                     </section>
                     {party && <section className="group-card" role="tabpanel" id="panel-party" aria-labelledby="tab-party" hidden={!partyOpen}>
-                        <div className="social-row"><h3>Your party {party.members.length}/6</h3>
+                        <div className="social-row"><h3>Your party {party.members.length}/{limit}</h3>
                             <button onClick={() => run(() => command('leave'))}>Leave</button>
                         </div>
                         <div className="party-voice">

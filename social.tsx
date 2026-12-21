@@ -11,6 +11,7 @@ type Api = Parameters<typeof hopriftGame>[1]
 type Person = { name: string; code: string; online?: boolean; playing?: GameId; joinFailed?: boolean }
 type Friend = Person & { accepted: boolean; incoming: boolean }
 type Party = {
+    proximityVoice?: boolean
     launch: string | null; recent: boolean; lobby: boolean
     id: string; leader: string; members: Person[]; game: GameId | null; room: string | null
 }
@@ -96,6 +97,7 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
     const party = allowParty ? data?.party : null
     const [voice,setVoice]=useState<VoiceState>(silent)
     const chat=useRef<ReturnType<typeof partyVoice>|null>(null)
+    const proximityEnabled=!!(embedded && party?.proximityVoice===true && party.game===embedded.game && party.launch && party.room)
     const partyId=party?.id
     useEffect(()=>{
         if(!partyId)return
@@ -109,6 +111,9 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             stop()
         }
     },[partyId,code,api])
+    useEffect(()=>{
+        chat.current?.configureProximity(proximityEnabled)
+    },[partyId,code,api,proximityEnabled])
     const [profile, setProfile] = useState<Person>()
     useEffect(() => {
         if (!open || party || profile?.code === code) return
@@ -146,8 +151,8 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         if (embedded) parent.postMessage({channel:'hoprift', ...data}, embedded.origin)
     }
     useEffect(()=>{
-        post({type:'mic',joined:voice.phase==='live',nearby:voice.nearby,live:voice.phase==='live' && !voice.muted})
-    },[embedded,voice.phase,voice.muted,voice.nearby])
+        post({type:'mic',joined:voice.phase==='live',nearby:proximityEnabled && voice.nearby,live:voice.phase==='live' && !voice.muted})
+    },[embedded,voice.phase,voice.muted,voice.nearby,proximityEnabled])
     useEffect(()=>{
         if(voice.phase==='live')return bindVoiceKeys(action=>chat.current?.key(action))
     },[voice.phase])
@@ -418,9 +423,9 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
                             {voice.phase==='live' && <>
                                 <div className="social-row">
                                     <button aria-pressed={voice.deaf} onClick={()=>chat.current?.key('output')}>{voice.deaf?'Enable voices':'Silence voices'}</button>
-                                    {embedded && <button aria-pressed={voice.nearby} onClick={()=>chat.current?.proximity(!voice.nearby)}>{voice.nearby?'Use party voice':'Use proximity'}</button>}
+                                    {proximityEnabled && <button aria-pressed={voice.nearby} onClick={()=>chat.current?.proximity(!voice.nearby)}>{voice.nearby?'Use party voice':'Use proximity'}</button>}
                                 </div>
-                                {embedded && <small>{voice.nearby?'Nearby only · Match position shared with Hoprift. Full volume to 5 m, silent at 30 m.':'Party-wide. Proximity shares your position with Hoprift. Both players must select it.'}</small>}
+                                {proximityEnabled && <small>{voice.nearby?'Nearby only · Match position shared with Hoprift. Full volume to 5 m, silent at 30 m.':'Party-wide. Proximity shares your position with Hoprift. Both players must select it.'}</small>}
                             </>}
                             {voice.phase==='off' && <small>Join muted. In trusted games, F7 and F8 can activate the mic. Direct audio connections can reveal your IP address to party members.</small>}
                             {voice.phase==='live' && !voice.peers.length && <small>Waiting for others to join voice.</small>}

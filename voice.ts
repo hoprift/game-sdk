@@ -31,6 +31,7 @@ export type VoiceState = {
 export const silent: VoiceState = { phase: 'off', nearby: false, deaf: false, muted: true, peers: [] }
 
 export function partyVoice(api: Api, party: string, code: string, update: (s: VoiceState) => void) {
+    let proximityEnabled = false
     let stream: MediaStream | undefined,
         session = '',
         ticket = 0,
@@ -308,8 +309,12 @@ export function partyVoice(api: Api, party: string, code: string, update: (s: Vo
         toggleMic() {
             key('toggle')
         },
+        configureProximity(enabled: boolean) {
+            proximityEnabled = enabled === true
+            if (!proximityEnabled && nearby) leave()
+        },
         proximity(on: boolean) {
-            if (!session || nearby === on) return
+            if (!session || nearby === on || (on && !proximityEnabled)) return
             nearby = on
             position = undefined
             revision++

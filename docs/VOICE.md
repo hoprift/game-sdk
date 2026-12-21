@@ -10,7 +10,9 @@ Open Social → Party → Join voice. Grant microphone access and choose Unmute 
 
 F7 transmits while held if the mic was muted. Releasing it or losing focus restores mute. F8 toggles the mic and F9 toggles all incoming voices without changing individual mutes. These are reserved browser hotkeys for the focused game or lobby, including the closed panel. Text fields, modified keys, synthetic presses and auto-repeat are ignored. They cannot join a call or request device access.
 
-Add a callback to the existing game party adapter. Return the local player's live position in metres, or undefined outside a match.
+Proximity is off by default. Only Castaway is currently enabled. Apex Rush and Riptide use party voice only. To opt in a game, register its ID in PROXIMITY_VOICE_GAMES in platform/api/src/games.rs. The Social panel checks the server-provided proximityVoice flag, the embedded game ID, the launch and the published room. Custom hosts must call voice.configureProximity(true) only after confirming that policy and disable it on changes. Enabling the feature never joins a player automatically.
+
+For an enabled game, add a callback to the existing game party adapter. Return the local player's live position in metres, or undefined outside a match.
 
 ```ts
 session.party.mount({
@@ -41,4 +43,4 @@ Dispose the controller with leave() before changing parties, changing users or u
 
 The API must support POST /api/party/voice. Direct connections may disclose IP addresses to other members. Configure TURN and VOICE_RELAY_ONLY=true for relay-only sessions. See platform/VOICE.md in the API repository for environment variables and deployment limits. Check NAT traversal and relay capacity before public rollout.
 
-Run npm test in the SDK. With local authentication, API, lobby and an Apex origin available on 127.0.0.1:5192, run npm run test:voice in Hoprift. Override the lobby port with VOICE_TEST_PORT. Use a disposable database. The test creates two accounts and uses synthetic audio in Edge.
+Run npm test in the SDK. With local authentication, API, lobby and game origins available on loopback ports 5192, 5193 and 5195, run npm run test:voice in Hoprift. Override the lobby port with VOICE_TEST_PORT. Use a disposable database. The test creates two accounts and uses synthetic audio in Edge.

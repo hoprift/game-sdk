@@ -10,6 +10,16 @@ export type Progress = {
     stats: Stats
 }
 
+// hoprift-infra/tests/contracts.mjs compiles real API responses against these types.
+export type Person = { name: string; code: string; online?: boolean | null; playing?: GameId | null; joinFailed?: boolean }
+export type Friend = Person & { accepted: boolean; incoming: boolean }
+export type Party = {
+    proximityVoice?: boolean
+    launch: string | null; recent: boolean | null; lobby: boolean | null
+    id: string; leader: string; members: Person[]; game: GameId | null; room: string | null
+}
+export type PartySnapshot = { party: Party | null; invites: { id: string; name: string }[]; blocked?: Person[] }
+
 export function hopriftGame(
     game: GameId,
     request: <T>(path: string, method?: string, data?: unknown) => Promise<T>

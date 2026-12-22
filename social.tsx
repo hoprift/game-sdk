@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { hopriftGame, GameId } from './hoprift.ts'
+import type { hopriftGame, Friend, GameId, Party, PartySnapshot as Snapshot, Person } from './hoprift.ts'
 import { PlayerAvatar } from './player-avatar.tsx'
 import './social.css'
 import {bindVoiceKeys} from './voice-keys.js'
@@ -10,14 +10,6 @@ import {pollDelay} from './poll.js'
 import {followParty} from './live.js'
 
 type Api = Parameters<typeof hopriftGame>[1]
-type Person = { name: string; code: string; online?: boolean; playing?: GameId; joinFailed?: boolean }
-type Friend = Person & { accepted: boolean; incoming: boolean }
-type Party = {
-    proximityVoice?: boolean
-    launch: string | null; recent: boolean; lobby: boolean
-    id: string; leader: string; members: Person[]; game: GameId | null; room: string | null
-}
-type Snapshot = { party: Party | null; invites: { id: string; name: string }[]; blocked?: Person[] }
 const titles = { apex: 'Apex Rush', riptide: 'Riptide', castaway: 'Castaway', toypanic: 'Toy Panic' }
 const castawayAvailable = ['http://127.0.0.1:5189','http://localhost:5189','https://hoprift.com'].includes(location.origin)
 const toyAvailable = ['http://127.0.0.1:5189','http://localhost:5189'].includes(location.origin)

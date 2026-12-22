@@ -6,6 +6,7 @@ import './social.css'
 import {bindVoiceKeys} from './voice-keys.js'
 import {partyVoice,silent,type VoiceState} from './voice.ts'
 import {roomCapacity,type PlayerMode} from './runtime.js'
+import {pollDelay} from './poll.js'
 
 type Api = Parameters<typeof hopriftGame>[1]
 type Person = { name: string; code: string; online?: boolean; playing?: GameId; joinFailed?: boolean }
@@ -277,18 +278,24 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         })
         return () => { cancelled = true }
     }, [panel])
+    const failures = useRef(0)
     async function refresh(withFriends: boolean) {
         const request = ++version.current
         try {
             const snapshot = await api<Snapshot>('/api/party')
             if (request !== version.current) return
+            failures.current = 0
             setData(snapshot)
             setOffline(false)
             if (withFriends) {
                 const list = await api<Friend[]>('/api/friends')
                 if (request === version.current) setFriends(list)
             }
-        } catch { if (request === version.current) setOffline(true) }
+        } catch {
+            if (request !== version.current) return
+            failures.current++
+            setOffline(true)
+        }
     }
     useEffect(() => {
         let active = true
@@ -296,18 +303,27 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         let tick = 0
         async function poll() {
             await refresh(open && tick++ % 4 === 0)
-            if (active) timer = window.setTimeout(poll, open || embedded || party?.id ? 2500 : 15000)
+            schedule()
+        }
+        function schedule() {
+            clearTimeout(timer)
+            if (active) timer = window.setTimeout(poll, pollDelay({open, embedded:!!embedded, party:!!party?.id,
+                hidden:document.hidden, failures:failures.current}))
         }
         void poll()
-        const focus = () => void refresh(open)
+        // Returning to the page refreshes at once and restores the faster schedule.
+        const focus = () => void refresh(open).then(schedule)
+        const visible = () => document.hidden ? schedule() : focus()
         window.addEventListener('focus', focus)
         window.addEventListener('online', focus)
+        document.addEventListener('visibilitychange', visible)
         return () => {
             active = false
             version.current++
             clearTimeout(timer)
             window.removeEventListener('focus', focus)
             window.removeEventListener('online', focus)
+            document.removeEventListener('visibilitychange', visible)
         }
     }, [open,party?.id])
     async function run(task: () => Promise<unknown>, message = '') {

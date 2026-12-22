@@ -1,0 +1,25 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    sdk:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            # Every consumer pins an exported copy. The export has to work from a clean checkout.
+            - run: npm test
+            - run: mkdir "$RUNNER_TEMP/game" && node export.mjs "$RUNNER_TEMP/game" game && node "$RUNNER_TEMP/game/vendor/hoprift-sdk/verify.mjs" "$(node -p "require('./package.json').version")"

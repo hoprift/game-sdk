@@ -7,6 +7,7 @@ import {bindVoiceKeys} from './voice-keys.js'
 import {partyVoice,silent,type VoiceState} from './voice.ts'
 import {roomCapacity,type PlayerMode} from './runtime.js'
 import {pollDelay} from './poll.js'
+import {followParty} from './live.js'
 
 type Api = Parameters<typeof hopriftGame>[1]
 type Person = { name: string; code: string; online?: boolean; playing?: GameId; joinFailed?: boolean }
@@ -62,7 +63,11 @@ export function FriendSearch({api, friends, invite}: {
 
 const themeKey = 'hoprift.social.theme'
 type Embed = {game:GameId; origin:string; playerMode?:PlayerMode; maxPlayers?:number}
-export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)=>void; api: Api; code: string; embedded?:Embed}) {
+export function Social({api, events, code, embedded, onLaunch}: {
+    api: Api; code: string; embedded?: Embed; onLaunch?: (game:GameId) => void
+    /** Opens the event stream. shown() applies the same restrictions as the API client. */
+    events?: { open(signal:AbortSignal): Promise<Response>; shown<T>(state:T): T }
+}) {
     const dialog = useRef<HTMLDialogElement>(null)
     const content = useRef<HTMLDivElement>(null)
     const [tab, setTab] = useState<'friends' | 'party'>('friends')
@@ -279,18 +284,22 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         return () => { cancelled = true }
     }, [panel])
     const failures = useRef(0)
+    const live = useRef(false)
+    const reschedule = useRef(() => {})
     async function refresh(withFriends: boolean) {
         const request = ++version.current
+        const streaming = live.current
         try {
-            const snapshot = await api<Snapshot>('/api/party')
+            const [snapshot, list] = await Promise.all([
+                streaming ? undefined : api<Snapshot>('/api/party'),
+                withFriends ? api<Friend[]>('/api/friends') : undefined,
+            ])
             if (request !== version.current) return
             failures.current = 0
-            setData(snapshot)
+            // An event that arrived meanwhile is newer.
+            if (snapshot && !live.current) setData(snapshot)
+            if (list) setFriends(list)
             setOffline(false)
-            if (withFriends) {
-                const list = await api<Friend[]>('/api/friends')
-                if (request === version.current) setFriends(list)
-            }
         } catch {
             if (request !== version.current) return
             failures.current++
@@ -302,14 +311,15 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
         let timer: number
         let tick = 0
         async function poll() {
-            await refresh(open && tick++ % 4 === 0)
+            await refresh(open && (live.current || tick++ % 4 === 0))
             schedule()
         }
         function schedule() {
             clearTimeout(timer)
             if (active) timer = window.setTimeout(poll, pollDelay({open, embedded:!!embedded, party:!!party?.id,
-                hidden:document.hidden, failures:failures.current}))
+                hidden:document.hidden, failures:failures.current, live:live.current}))
         }
+        reschedule.current = schedule
         void poll()
         // Returning to the page refreshes at once and restores the faster schedule.
         const focus = () => void refresh(open).then(schedule)
@@ -326,6 +336,23 @@ export function Social({api, code, embedded, onLaunch}: {onLaunch?:(game:GameId)
             document.removeEventListener('visibilitychange', visible)
         }
     }, [open,party?.id])
+    useEffect(() => {
+        if (!events) return
+        const stop = followParty<Snapshot>({code, open:events.open,
+            update(state) {
+                setData(events.shown(state))
+                setOffline(false)
+            },
+            live(active) {
+                if (live.current === active) return
+                live.current = active
+                // Polling continues at once when the stream ends.
+                if (active) reschedule.current()
+                else void refresh(false).then(() => reschedule.current())
+            },
+        })
+        return () => { live.current = false; stop() }
+    }, [events, code])
     async function run(task: () => Promise<unknown>, message = '') {
         if (busy) return
         setBusy(true)

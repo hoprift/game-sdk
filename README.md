@@ -136,6 +136,17 @@ Registering both `join` and `leave` mounts the social menu. The most recent hand
 
 The platform hosts `social.html` and validates the parent window and game origin. Open the panel with **Social** or **F4** when available. Once the profile arrives, `sdk.player` exposes the display name and avatar. A new game needs a registered ID, allowed origin, room validation and capacity limit on the platform.
 
+## Live party updates
+
+The lobby and Studio receive party changes through `GET /api/party/events` instead of polling. Pass `events` to `Social` to turn this on.
+
+- The stream starts with a `snapshot`. Every later `change` carries the next sequence number and only the keys that changed.
+- After a gap or a lost connection, the client reconnects with growing random delays and starts from a new snapshot.
+- One tab per browser holds the connection and passes updates to the others.
+- While the stream is down or the server does not offer it, the panel polls as before.
+
+Games keep their own connections and do not use this stream.
+
 ## Cloud saves
 
 Use `sdk.storage.getItem` and `setItem` for string values. The cloud store accepts keys beginning with `apex-` or `riptide.` for the corresponding game. Other writes are ignored. Use `await sdk.progress()` to fetch state, stats, inventory and achievements.
